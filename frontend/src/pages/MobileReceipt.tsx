@@ -19,7 +19,7 @@ declare global {
 
 export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) => {
   const [settings, setSettings] = useState<KioskSettings>(getSettings());
-  const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'PATIENT_INFO' | 'SIGNATURE' | 'COMPLETE'>('IDENTITY');
+  const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'NEW_PATIENT_TERMS' | 'PATIENT_INFO' | 'SIGNATURE' | 'COMPLETE'>('IDENTITY');
 
   useEffect(() => {
     const handleSettingsChange = () => setSettings(getSettings());
@@ -53,6 +53,11 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
   const [newHpNumber, setNewHpNumber] = useState<string>('010');
   const [newAddress, setNewAddress] = useState<string>('');
   const [newDetailAddress, setNewDetailAddress] = useState<string>('');
+
+  // 📜 [신환 약관 동의 및 전자 서명 상태]
+  const [newPrivacyAgree, setNewPrivacyAgree] = useState<boolean>(false);
+  const [newMarketingAgree, setNewMarketingAgree] = useState<boolean>(false);
+  const [newSignatureBase64, setNewSignatureBase64] = useState<string>('');
 
   // 환자 다수/단일 상태
   const [patientList, setPatientList] = useState<Patient[]>([]);
@@ -225,8 +230,8 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     }
   };
 
-  // 📝 신환 등록 완료 시 Patient 생성
-  const handleCreateNewPatient = () => {
+  // 📝 신환 기본정보 입력 완료 ➔ 약관 동의 및 서명 페이지로 이동
+  const handleGoToNewPatientTerms = () => {
     if (!newName.trim()) {
       alert('성함을 입력해주세요.');
       return;
@@ -241,6 +246,19 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     }
     if (!newAddress.trim()) {
       alert('기본 주소를 입력하시거나 주소검색을 진행해주세요.');
+      return;
+    }
+    setStep('NEW_PATIENT_TERMS');
+  };
+
+  // 📝 신환 약관동의 및 서명 작성 완료 시 Patient 생성
+  const handleCreateNewPatient = () => {
+    if (!newPrivacyAgree) {
+      alert('개인정보 수집 및 이용 동의 [필수] 항목에 동의해주세요.');
+      return;
+    }
+    if (!newSignatureBase64) {
+      alert('본인 전자 서명을 작성해주세요.');
       return;
     }
 
@@ -270,6 +288,8 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     };
 
     setPatient(createdPatient);
+    setSignatureBase64(newSignatureBase64);
+    setMarketingAgree(newMarketingAgree);
     setStep('PATIENT_CONFIRM');
   };
 
@@ -630,10 +650,170 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
               ← 이전
             </button>
             <button
-              onClick={handleCreateNewPatient}
-              className="flex-1 py-3.5 bg-[#ff5532] hover:bg-[#e04726] text-white font-bold text-base rounded-2xl shadow-lg transition"
+              onClick={handleGoToNewPatientTerms}
+              className="flex-1 py-3.5 text-white font-bold text-base rounded-2xl shadow-lg transition"
+              style={{ backgroundColor: themeConfig.primaryHex }}
             >
-              신환 정보 등록 완료 (다음) →
+              다음 (약관동의 및 서명) →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 📜 NEW_PATIENT_TERMS (신환 약관 동의 및 전자 서명 페이지) */}
+      {step === 'NEW_PATIENT_TERMS' && (
+        <div className="flex-1 flex flex-col justify-between py-2 space-y-3">
+          <div className="text-center space-y-1">
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>
+              약관 동의 및 전자 서명
+            </h2>
+            <p className="text-xs text-gray-500">신환 등록을 위해 필수/선택 약관에 동의하고 서명해 주세요</p>
+          </div>
+
+          <div className="flex-1 overflow-y-auto space-y-3 pr-1 max-h-[500px]">
+            {/* 0. 모든 약관 전체 동의 버튼 */}
+            <button
+              type="button"
+              onClick={() => {
+                const nextVal = !(newPrivacyAgree && newMarketingAgree);
+                setNewPrivacyAgree(nextVal);
+                setNewMarketingAgree(nextVal);
+              }}
+              className={`w-full p-3.5 rounded-2xl border-2 font-bold text-sm transition flex items-center justify-between shadow-sm ${
+                newPrivacyAgree && newMarketingAgree
+                  ? 'bg-slate-50 text-gray-900'
+                  : 'bg-white text-gray-700 hover:bg-slate-50 border-gray-200'
+              }`}
+              style={{
+                borderColor: newPrivacyAgree && newMarketingAgree ? themeConfig.primaryHex : '#e5e7eb',
+              }}
+            >
+              <span className="flex items-center gap-2">
+                <CheckCircle2
+                  className="w-5 h-5"
+                  style={{
+                    color: newPrivacyAgree && newMarketingAgree ? themeConfig.primaryHex : '#9ca3af',
+                  }}
+                />
+                모든 약관 내용에 전체 동의합니다.
+              </span>
+              <span className="text-xs font-semibold text-gray-400">(필수 및 선택)</span>
+            </button>
+
+            {/* 1. 개인정보 수집 및 이용 동의 [필수] */}
+            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2">
+              <label
+                onClick={() => setNewPrivacyAgree(!newPrivacyAgree)}
+                className="flex items-center justify-between cursor-pointer"
+              >
+                <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                  <span
+                    className={`w-4 h-4 rounded border flex items-center justify-center text-xs font-bold ${
+                      newPrivacyAgree ? 'text-white' : 'border-gray-400 bg-white'
+                    }`}
+                    style={{ backgroundColor: newPrivacyAgree ? themeConfig.primaryHex : undefined }}
+                  >
+                    ✓
+                  </span>
+                  개인정보 수집 및 이용 동의 <span style={{ color: themeConfig.primaryHex }}>[필수]</span>
+                </span>
+                <span className="text-[11px] font-semibold text-gray-400">자세히보기</span>
+              </label>
+
+              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-36 overflow-y-auto font-sans leading-relaxed">
+                <div>
+                  <p className="font-bold text-gray-800">■ 수집하는 기본 개인정보 항목</p>
+                  <p>- 이름, 주민등록번호, 연락처, 주소</p>
+                </div>
+
+                <div>
+                  <p className="font-bold text-gray-800">■ 개인정보의 수집 및 이용 목적</p>
+                  <p>- 이름, 주소, 연락처 : 병원 업무와 의학정보 안내 등 서비스 이용 안내</p>
+                </div>
+
+                <div>
+                  <p className="font-bold text-gray-800">■ 개인정보의 보유 및 이용 기간</p>
+                  <p>- 밝은성모안과는 수집된 고객의 개인 정보와 환자 정보를 보관하는 법정 기간 (5년) 동안만 보유하며, 그 이후에는 DB를 삭제하고 있습니다.</p>
+                  <p>- 정보 제공자가 개인정보 삭제를 요청할 경우 즉시 삭제합니다. 단, 법령의 규정에 의해 보유하도록 한 기간 동안은 보관할 수 있습니다.</p>
+                  <p>- 소비자의 불만 또는 분쟁처리에 관한 기록 : 3년 (전자상거래 등에서의 소비자 보호에 관한 법률)</p>
+                  <p>- 신용 정보의 수집/처리 및 이용 등에 관한 기록 : 3년 (신용 정보의 이용 및 보호에 관한 법률)</p>
+                  <p>- 본인 확인에 관한 기록 : 6개월 (정보통신망 이용촉진 및 정보보호 등에 관한 법률)</p>
+                </div>
+
+                <div>
+                  <p className="font-bold text-gray-800">■ 개인정보 제공 동의 거부 권리 및 동의 거부에 따른 불이익 내용 또는 제한 사항</p>
+                  <p>- 귀하는 개인정보 제공 동의를 거부할 권리가 있으며, 동의 거부에 따른 불이익은 없습니다.</p>
+                </div>
+              </div>
+            </div>
+
+            {/* 2. 마케팅 서비스 제공에 대한 동의 [선택] */}
+            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2">
+              <label
+                onClick={() => setNewMarketingAgree(!newMarketingAgree)}
+                className="flex items-center justify-between cursor-pointer"
+              >
+                <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                  <span
+                    className={`w-4 h-4 rounded border flex items-center justify-center text-xs font-bold ${
+                      newMarketingAgree ? 'text-white' : 'border-gray-400 bg-white'
+                    }`}
+                    style={{ backgroundColor: newMarketingAgree ? themeConfig.primaryHex : undefined }}
+                  >
+                    ✓
+                  </span>
+                  마케팅 서비스 제공에 대한 동의 <span className="text-gray-500">[선택]</span>
+                </span>
+                <span className="text-[11px] font-semibold text-gray-400">자세히보기</span>
+              </label>
+
+              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-28 overflow-y-auto font-sans leading-relaxed">
+                <div>
+                  <p className="font-bold text-gray-800">■ 수집하는 기본 개인정보 항목</p>
+                  <p>- 이름, 연락처</p>
+                </div>
+
+                <div>
+                  <p className="font-bold text-gray-800">■ 개인정보의 수집 및 이용목적</p>
+                  <p>- 정기 내원 안내, 최신 의학 정보제공, 공지사항 알림, 이벤트 안내 등</p>
+                </div>
+
+                <div>
+                  <p className="font-bold text-gray-800">■ 개인정보의 보유 및 이용 기간</p>
+                  <p>- 동의 일로부터 2년이며, 정보 제공자가 삭제를 요청할 경우 즉시 삭제합니다.</p>
+                </div>
+              </div>
+            </div>
+
+            {/* 3. 전자 서명 패드 */}
+            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2">
+              <label className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
+                <Lock className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
+                3. 신환 환자 본인 전자 서명 <span style={{ color: themeConfig.primaryHex }}>[필수]</span>
+              </label>
+              <div className="bg-slate-50 p-2 rounded-xl border border-gray-200">
+                <SignatureCanvas
+                  onSave={(b64: string) => setNewSignatureBase64(b64)}
+                  onClear={() => setNewSignatureBase64('')}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 하단 탐색 버튼 */}
+          <div className="flex gap-2 pt-2">
+            <button
+              onClick={() => setStep('NEW_PATIENT_FORM')}
+              className="py-3.5 px-4 bg-white border border-gray-300 text-gray-700 font-bold text-sm rounded-2xl hover:bg-gray-100 transition shadow-sm shrink-0"
+            >
+              ← 이전 (정보 수정)
+            </button>
+            <button
+              onClick={handleCreateNewPatient}
+              className="flex-1 py-3.5 text-white font-bold text-base rounded-2xl shadow-lg transition active:scale-98"
+              style={{ backgroundColor: themeConfig.primaryHex }}
+            >
+              신환 접수 등록 완료 →
             </button>
           </div>
         </div>

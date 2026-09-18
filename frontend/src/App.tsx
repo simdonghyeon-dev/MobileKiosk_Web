@@ -3,12 +3,13 @@ import { KioskDisplayQr } from './components/KioskDisplayQr';
 import { MobileEntry } from './pages/MobileEntry';
 import { MobileReceipt } from './pages/MobileReceipt';
 import { MobileReceive } from './pages/MobileReceive';
+import { MobileSettings } from './pages/MobileSettings';
 import { api } from './services/api';
 import { Timer, Play, ExternalLink, Wrench } from 'lucide-react';
 
 export const App: React.FC = () => {
   const [pathname, setPathname] = useState<string>(window.location.pathname);
-  const [mode, setMode] = useState<'MOBILE_ENTRY' | 'MOBILE_RECEIPT' | 'MOBILE_RECEIVE'>('MOBILE_ENTRY');
+  const [mode, setMode] = useState<'MOBILE_ENTRY' | 'MOBILE_RECEIPT' | 'MOBILE_RECEIVE' | 'MOBILE_SETTINGS'>('MOBILE_ENTRY');
   const [sessionToken, setSessionToken] = useState<string>('');
 
   // 🧪 개발 테스트 도구 서랍 열림/닫힘
@@ -71,11 +72,23 @@ export const App: React.FC = () => {
   return (
     <div className="min-h-screen bg-gray-100 font-sans relative">
       {/* 순수 환자 모바일 뷰 렌더링 */}
-      {mode === 'MOBILE_ENTRY' && <MobileEntry onSelectMenu={handleSelectMenu} />}
-      {mode === 'MOBILE_RECEIPT' && <MobileReceipt token={sessionToken} onBack={() => setMode('MOBILE_ENTRY')} />}
-      {mode === 'MOBILE_RECEIVE' && <MobileReceive token={sessionToken} onBack={() => setMode('MOBILE_RECEIVE')} />}
+      {mode === 'MOBILE_ENTRY' && (
+        <MobileEntry
+          onSelectMenu={handleSelectMenu}
+          onOpenSettings={() => setMode('MOBILE_SETTINGS')}
+        />
+      )}
+      {mode === 'MOBILE_RECEIPT' && (
+        <MobileReceipt token={sessionToken} onBack={() => setMode('MOBILE_ENTRY')} />
+      )}
+      {mode === 'MOBILE_RECEIVE' && (
+        <MobileReceive token={sessionToken} onBack={() => setMode('MOBILE_ENTRY')} />
+      )}
+      {mode === 'MOBILE_SETTINGS' && (
+        <MobileSettings onClose={() => setMode('MOBILE_ENTRY')} />
+      )}
 
-      {/* 🛠️ 개발자 전용 플로팅 가이드 & 테스트 도구 (오른쪽 아래 조그만 토글 플로팅 버튼) */}
+      {/* 🛠️ 개발자 전용 플로팅 가이드 & 테스트 도구 */}
       <div className="fixed bottom-4 right-4 z-50">
         {!showDevPanel ? (
           <button

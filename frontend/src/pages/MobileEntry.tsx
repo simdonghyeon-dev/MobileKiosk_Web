@@ -1,16 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
-import { ClipboardCheck, CreditCard, ShieldCheck, AlertTriangle } from 'lucide-react';
+import { getSettings, THEME_CONFIGS, type KioskSettings } from '../services/settings';
+import { ClipboardCheck, CreditCard, ShieldCheck, AlertTriangle, Settings } from 'lucide-react';
 
 interface MobileEntryProps {
   onSelectMenu: (menu: 'RECEIPT' | 'RECEIVE', token: string) => void;
+  onOpenSettings: () => void;
 }
 
-export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu }) => {
+export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSettings }) => {
   const [token, setToken] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [isValid, setIsValid] = useState<boolean>(true);
   const [errorMessage, setErrorMessage] = useState<string>('');
+  const [settings, setSettings] = useState<KioskSettings>(getSettings());
+
+  useEffect(() => {
+    const handleSettingsChange = () => {
+      setSettings(getSettings());
+    };
+    window.addEventListener('kiosk-settings-changed', handleSettingsChange);
+    return () => window.removeEventListener('kiosk-settings-changed', handleSettingsChange);
+  }, []);
+
+  const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -42,9 +55,14 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu }) => {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-orange-50 flex flex-col items-center justify-center p-6">
-        <div className="w-12 h-12 border-4 border-[#ff5532] border-t-transparent rounded-full animate-spin"></div>
-        <p className="mt-4 text-[#ff5532] font-semibold">QR 세션 확인 중...</p>
+      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
+        <div
+          className="w-12 h-12 border-4 border-t-transparent rounded-full animate-spin"
+          style={{ borderColor: themeConfig.primaryHex, borderTopColor: 'transparent' }}
+        ></div>
+        <p className="mt-4 font-semibold text-sm" style={{ color: themeConfig.primaryHex }}>
+          QR 세션 확인 중...
+        </p>
       </div>
     );
   }
@@ -69,40 +87,82 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu }) => {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200">
-      <header className="w-full text-center py-6 bg-[#ff5532] text-white rounded-3xl shadow-lg px-4 mb-4">
+    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200 font-sans">
+      <header
+        className="w-full text-center py-6 text-white rounded-3xl shadow-lg px-4 mb-4 relative"
+        style={{ backgroundColor: themeConfig.primaryHex }}
+      >
+        {/* ⚙️ 우측 상단 환경설정 버튼 */}
+        <button
+          onClick={onOpenSettings}
+          className="absolute top-4 right-4 bg-white/20 hover:bg-white/30 active:scale-90 text-white p-2 rounded-full transition backdrop-blur flex items-center gap-1 text-xs font-semibold"
+          title="키오스크 설정"
+        >
+          <Settings className="w-4 h-4" />
+          <span className="text-[11px] pr-0.5">설정</span>
+        </button>
+
         <div className="inline-flex items-center gap-2 bg-white/20 px-3 py-1 rounded-full text-xs font-semibold mb-2">
-          <ShieldCheck className="w-4 h-4 text-orange-100" />
+          <ShieldCheck className="w-4 h-4 text-white/90" />
           모바일 보안 세션 연결됨
         </div>
-        <h1 className="text-2xl font-bold tracking-tight">엠디병원 모바일 키오스크</h1>
-        <p className="text-orange-100 text-xs mt-1">대기표 없이 스마트폰으로 빠르게 접수 및 수납하세요</p>
+        <h1 className="text-2xl font-bold tracking-tight">
+          {settings.hospitalName || '엠디병원 모바일 키오스크'}
+        </h1>
+        <p className="text-white/80 text-xs mt-1">대기표 없이 스마트폰으로 빠르게 접수 및 수납하세요</p>
       </header>
 
       <main className="w-full flex-1 flex flex-col justify-center space-y-4 my-2">
         <button
           onClick={() => onSelectMenu('RECEIPT', token)}
-          className="w-full bg-white hover:bg-orange-50 active:scale-95 border-2 border-[#ff5532] rounded-3xl p-6 shadow-md flex items-center gap-5 transition group text-left"
+          className="w-full bg-white hover:bg-slate-50 active:scale-95 border-2 rounded-3xl p-6 shadow-md flex items-center gap-5 transition group text-left"
+          style={{ borderColor: themeConfig.primaryHex }}
         >
-          <div className="w-16 h-16 bg-orange-100 group-hover:bg-[#ff5532] group-hover:text-white text-[#ff5532] rounded-2xl flex items-center justify-center transition shrink-0">
+          <div
+            className="w-16 h-16 rounded-2xl flex items-center justify-center transition shrink-0"
+            style={{
+              backgroundColor: themeConfig.bgHex,
+              color: themeConfig.primaryHex,
+            }}
+          >
             <ClipboardCheck className="w-8 h-8" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-gray-900 group-hover:text-[#ff5532] transition">진료 접수하기</h2>
-            <p className="text-sm text-gray-500 mt-0.5">재진/신환 본인확인 및 문진, 전자서명 접수</p>
+            <h2
+              className="text-xl font-bold text-gray-900 transition"
+              style={{ color: undefined }}
+            >
+              진료 접수하기
+            </h2>
+            <p className="text-sm text-gray-500 mt-0.5">
+              {settings.patientType === 'EXISTING_ONLY'
+                ? '재진(구환) 전용 본인확인 및 접수'
+                : '재진/신환 본인확인 및 문진, 전자서명 접수'}
+            </p>
           </div>
         </button>
 
         <button
           onClick={() => onSelectMenu('RECEIVE', token)}
-          className="w-full bg-white hover:bg-orange-50 active:scale-95 border-2 border-[#ff5532] rounded-3xl p-6 shadow-md flex items-center gap-5 transition group text-left"
+          className="w-full bg-white hover:bg-slate-50 active:scale-95 border-2 rounded-3xl p-6 shadow-md flex items-center gap-5 transition group text-left"
+          style={{ borderColor: themeConfig.primaryHex }}
         >
-          <div className="w-16 h-16 bg-orange-100 group-hover:bg-[#ff5532] group-hover:text-white text-[#ff5532] rounded-2xl flex items-center justify-center transition shrink-0">
+          <div
+            className="w-16 h-16 rounded-2xl flex items-center justify-center transition shrink-0"
+            style={{
+              backgroundColor: themeConfig.bgHex,
+              color: themeConfig.primaryHex,
+            }}
+          >
             <CreditCard className="w-8 h-8" />
           </div>
           <div>
-            <h2 className="text-xl font-bold text-gray-900 group-hover:text-[#ff5532] transition">진료비 수납하기</h2>
-            <p className="text-sm text-gray-500 mt-0.5">미수납 내역 조회, 자격조회, 카드/간편결제</p>
+            <h2 className="text-xl font-bold text-gray-900 transition">진료비 수납하기</h2>
+            <p className="text-sm text-gray-500 mt-0.5">
+              {settings.maxPaymentAmount > 0
+                ? `미수납 내역 조회 및 결제 (최대 ${ (settings.maxPaymentAmount / 10000).toLocaleString() }만원)`
+                : '미수납 내역 조회, 자격조회, 카드/간편결제'}
+            </p>
           </div>
         </button>
       </main>

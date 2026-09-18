@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../services/api';
 import type { Patient, ReceiptResult } from '../types';
+import { getSettings, THEME_CONFIGS, type KioskSettings } from '../services/settings';
 import { VirtualKeypad } from '../components/VirtualKeypad';
 import { SignatureCanvas } from '../components/SignatureCanvas';
 import { CheckCircle2, ArrowLeft, Building2, Lock, ShieldCheck, User, Calendar, Phone, MapPin, UserPlus } from 'lucide-react';
@@ -17,7 +18,16 @@ declare global {
 }
 
 export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) => {
+  const [settings, setSettings] = useState<KioskSettings>(getSettings());
   const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'PATIENT_INFO' | 'SIGNATURE' | 'COMPLETE'>('IDENTITY');
+
+  useEffect(() => {
+    const handleSettingsChange = () => setSettings(getSettings());
+    window.addEventListener('kiosk-settings-changed', handleSettingsChange);
+    return () => window.removeEventListener('kiosk-settings-changed', handleSettingsChange);
+  }, []);
+
+  const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
   const [searchType, setSearchType] = useState<'JUMIN' | 'HP'>('JUMIN');
   
   // 📱 디바이스 감지 (모바일 스마트폰 vs PC/대형 모니터)
@@ -152,6 +162,12 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           setStep('PATIENT_CONFIRM');
         }
       } else if (res.isNew || !res.success) {
+        // 구환 전용 설정 시 신환 바로등록 차단 및 데스크 안내
+        if (settings.patientType === 'EXISTING_ONLY') {
+          alert('현재 구환(재진) 접수만 가능합니다. 처음 방문하신 고객님은 원내 데스크에서 접수해 주세요.');
+          return;
+        }
+
         // 🆕 신환 환자일 경우 ➔ 신환 등록 폼으로 이동!
         if (searchType === 'JUMIN') {
           setNewJuminFront(juminFront);
@@ -453,16 +469,23 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             <button
               onClick={handleSearch}
               disabled={loading || !isFormValid()}
-              className="w-full py-4 bg-[#ff5532] hover:bg-[#e04726] active:bg-[#c93a1c] text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+              className="w-full py-4 text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+              style={{ backgroundColor: themeConfig.primaryHex }}
             >
               {loading ? '조회 중...' : '다음 단계'}
             </button>
-            <button
-              onClick={() => setStep('NEW_PATIENT_FORM')}
-              className="w-full py-2.5 bg-orange-100 hover:bg-orange-200 text-[#ff5532] font-semibold text-xs rounded-xl transition flex items-center justify-center gap-1"
-            >
-              <UserPlus className="w-4 h-4" /> 처음 방문하셨나요? (신환 바로등록)
-            </button>
+            {settings.patientType === 'ALL' && (
+              <button
+                onClick={() => setStep('NEW_PATIENT_FORM')}
+                className="w-full py-2.5 font-semibold text-xs rounded-xl transition flex items-center justify-center gap-1"
+                style={{
+                  backgroundColor: themeConfig.bgHex,
+                  color: themeConfig.primaryHex,
+                }}
+              >
+                <UserPlus className="w-4 h-4" /> 처음 방문하셨나요? (신환 바로등록)
+              </button>
+            )}
           </div>
         </div>
       )}

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import type { UnpaidItem, PaymentResult } from '../types';
+import { getSettings, THEME_CONFIGS, type KioskSettings } from '../services/settings';
 import { VirtualKeypad } from '../components/VirtualKeypad';
-import { ArrowLeft, CheckCircle2, Receipt, Search } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Receipt, Search, AlertCircle } from 'lucide-react';
 
 interface MobileReceiveProps {
   token: string;
@@ -10,6 +11,7 @@ interface MobileReceiveProps {
 }
 
 export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) => {
+  const [settings, setSettings] = useState<KioskSettings>(getSettings());
   const [step, setStep] = useState<'SEARCH' | 'UNPAID_DETAIL' | 'PAYMENT' | 'COMPLETE'>('SEARCH');
   const [searchValue, setSearchValue] = useState<string>('');
   const [isMobile, setIsMobile] = useState<boolean>(false);
@@ -17,6 +19,14 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
   const [payMethod, setPayMethod] = useState<'CARD' | 'KAKAO_PAY' | 'TOSS'>('CARD');
   const [loading, setLoading] = useState<boolean>(false);
   const [payResult, setPayResult] = useState<PaymentResult | null>(null);
+
+  useEffect(() => {
+    const handleSettingsChange = () => setSettings(getSettings());
+    window.addEventListener('kiosk-settings-changed', handleSettingsChange);
+    return () => window.removeEventListener('kiosk-settings-changed', handleSettingsChange);
+  }, []);
+
+  const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
 
   useEffect(() => {
     const checkMobile = () => {
@@ -48,8 +58,22 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
     }
   };
 
+  // 수납 한도 초과 여부 체크
+  const isOverPaymentLimit =
+    settings.maxPaymentAmount > 0 &&
+    unpaidItem !== null &&
+    unpaidItem.patientAmt > settings.maxPaymentAmount;
+
   const handleProcessPayment = async () => {
     if (!unpaidItem) return;
+
+    if (isOverPaymentLimit) {
+      alert(
+        `설정된 모바일 결제 한도(${ (settings.maxPaymentAmount / 10000).toLocaleString() }만원)를 초과하여 결제할 수 없습니다. 원내 창구에서 결제해 주세요.`
+      );
+      return;
+    }
+
     setLoading(true);
     try {
       const res = await api.processPayment(token, unpaidItem.chartNo, unpaidItem.patientAmt, payMethod);
@@ -67,7 +91,7 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200">
+    <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200 font-sans">
       <div className="flex items-center justify-between border-b pb-3 border-gray-200">
         <button onClick={onBack} className="p-2 text-gray-600 hover:text-gray-900 rounded-full">
           <ArrowLeft className="w-6 h-6" />
@@ -79,14 +103,16 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
       {step === 'SEARCH' && (
         <div className="flex-1 flex flex-col items-center justify-between py-4 space-y-4">
           <div className="text-center space-y-1">
-            <h2 className="text-xl font-bold text-[#ff5532]">미수납 내역 조회</h2>
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>
+              미수납 내역 조회
+            </h2>
             <p className="text-xs text-gray-500">차트번호 또는 주민번호/휴대폰번호를 입력해주세요</p>
           </div>
 
           <div className="w-full max-w-sm space-y-2">
-            <div className="bg-white p-4 rounded-2xl border-2 border-[#ff5532]/30 text-center shadow-inner space-y-2">
+            <div className="bg-white p-4 rounded-2xl border-2 text-center shadow-inner space-y-2" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
               <div className="text-xs text-gray-400 font-semibold flex items-center justify-center gap-1">
-                <Search className="w-3.5 h-3.5 text-[#ff5532]" /> 차트번호 / 주민번호 / 휴대폰번호
+                <Search className="w-3.5 h-3.5" style={{ color: themeConfig.primaryHex }} /> 차트번호 / 주민번호 / 휴대폰번호
               </div>
               <input
                 type="tel"
@@ -94,7 +120,8 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
                 value={searchValue}
                 onChange={(e) => setSearchValue(e.target.value.replace(/\D/g, ''))}
                 placeholder="번호를 입력하세요"
-                className="w-full text-center text-2xl font-mono font-bold tracking-widest text-gray-900 bg-transparent border-b-2 border-[#ff5532] focus:outline-none focus:border-[#e04726] placeholder:text-gray-300 placeholder:font-normal"
+                className="w-full text-center text-2xl font-mono font-bold tracking-widest text-gray-900 bg-transparent border-b-2 focus:outline-none placeholder:text-gray-300 placeholder:font-normal"
+                style={{ borderColor: themeConfig.primaryHex }}
               />
             </div>
           </div>
@@ -108,7 +135,8 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
           <button
             onClick={handleSearchUnpaid}
             disabled={loading || !searchValue}
-            className="w-full max-w-sm py-4 bg-[#ff5532] hover:bg-[#e04726] text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+            className="w-full max-w-sm py-4 text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+            style={{ backgroundColor: themeConfig.primaryHex }}
           >
             {loading ? '조회 중...' : '미수납 내역 확인'}
           </button>
@@ -118,11 +146,13 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
       {step === 'UNPAID_DETAIL' && unpaidItem && (
         <div className="flex-1 flex flex-col justify-between py-4 space-y-4">
           <div className="text-center space-y-1">
-            <h2 className="text-xl font-bold text-[#ff5532]">진료비 내역 확인</h2>
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>
+              진료비 내역 확인
+            </h2>
             <p className="text-xs text-gray-500">건강보험 자격 적용 내역 및 결제 금액을 확인하세요</p>
           </div>
 
-          <div className="bg-white p-5 rounded-2xl border border-orange-200 shadow-sm space-y-3">
+          <div className="bg-white p-5 rounded-2xl border shadow-sm space-y-3" style={{ borderColor: `${themeConfig.primaryHex}30` }}>
             <div className="flex justify-between items-center border-b pb-2">
               <span className="text-xs text-gray-400">환자명</span>
               <span className="text-lg font-bold text-gray-800">{unpaidItem.patientName}</span>
@@ -141,18 +171,32 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
                 <span>공단 부담금 (건강보험)</span>
                 <span>-{unpaidItem.insuranceAmt.toLocaleString()}원</span>
               </div>
-              <div className="flex justify-between text-lg font-extrabold text-[#ff5532] pt-2 border-t">
+              <div className="flex justify-between text-lg font-extrabold pt-2 border-t" style={{ color: themeConfig.primaryHex }}>
                 <span>본인 부담금 (결제예정금액)</span>
                 <span>{unpaidItem.patientAmt.toLocaleString()}원</span>
               </div>
             </div>
           </div>
 
+          {/* 결제 한도 초과 경고 팝업 */}
+          {isOverPaymentLimit && (
+            <div className="bg-red-50 p-4 rounded-2xl border border-red-200 text-xs text-red-800 space-y-1">
+              <div className="font-bold text-red-900 flex items-center gap-1">
+                <AlertCircle className="w-4 h-4 text-red-600" /> 모바일 수납 한도 초과 안내
+              </div>
+              <p>
+                본 결제건({unpaidItem.patientAmt.toLocaleString()}원)은 설정된 모바일 최대 결제 한도({ (settings.maxPaymentAmount / 10000).toLocaleString() }만원)를 초과하여 모바일 수납이 제한됩니다. <strong>원내 데스크 창구</strong>에서 결제해 주세요.
+              </p>
+            </div>
+          )}
+
           <button
             onClick={() => setStep('PAYMENT')}
-            className="w-full py-4 bg-[#ff5532] hover:bg-[#e04726] text-white font-bold text-lg rounded-2xl shadow-lg transition"
+            disabled={isOverPaymentLimit}
+            className="w-full py-4 text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+            style={{ backgroundColor: themeConfig.primaryHex }}
           >
-            결제 수단 선택하기
+            {isOverPaymentLimit ? '한도 초과 (원내 창구 결제)' : '결제 수단 선택하기'}
           </button>
         </div>
       )}
@@ -160,7 +204,9 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
       {step === 'PAYMENT' && unpaidItem && (
         <div className="flex-1 flex flex-col justify-between py-4 space-y-4">
           <div className="text-center space-y-1">
-            <h2 className="text-xl font-bold text-[#ff5532]">모바일 결제 수단 선택</h2>
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>
+              모바일 결제 수단 선택
+            </h2>
             <p className="text-xs text-gray-500">신용카드 또는 간편결제 방식을 선택하세요</p>
           </div>
 
@@ -169,32 +215,47 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
               { id: 'CARD', label: '신용/체크카드 결제', desc: '모바일 PG 신용카드 간편 결제' },
               { id: 'KAKAO_PAY', label: '카카오페이', desc: '카카오페이 간편 결제' },
               { id: 'TOSS', label: '토스페이', desc: '토스 간편 결제' }
-            ].map((m) => (
-              <button
-                key={m.id}
-                onClick={() => setPayMethod(m.id as any)}
-                className={`w-full p-4 rounded-2xl border-2 text-left transition flex items-center justify-between ${payMethod === m.id ? 'border-[#ff5532] bg-orange-50 shadow' : 'border-gray-200 bg-white'}`}
-              >
-                <div>
-                  <div className="font-bold text-gray-900">{m.label}</div>
-                  <div className="text-xs text-gray-500">{m.desc}</div>
-                </div>
-                <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${payMethod === m.id ? 'border-[#ff5532] bg-[#ff5532]' : 'border-gray-300'}`}>
-                  {payMethod === m.id && <div className="w-2 h-2 bg-white rounded-full" />}
-                </div>
-              </button>
-            ))}
+            ].map((m) => {
+              const isSelected = payMethod === m.id;
+              return (
+                <button
+                  key={m.id}
+                  onClick={() => setPayMethod(m.id as any)}
+                  className={`w-full p-4 rounded-2xl border-2 text-left transition flex items-center justify-between ${
+                    isSelected ? 'bg-slate-50 shadow' : 'border-gray-200 bg-white'
+                  }`}
+                  style={{ borderColor: isSelected ? themeConfig.primaryHex : '#e5e7eb' }}
+                >
+                  <div>
+                    <div className="font-bold text-gray-900">{m.label}</div>
+                    <div className="text-xs text-gray-500">{m.desc}</div>
+                  </div>
+                  <div
+                    className="w-5 h-5 rounded-full border-2 flex items-center justify-center"
+                    style={{
+                      borderColor: isSelected ? themeConfig.primaryHex : '#d1d5db',
+                      backgroundColor: isSelected ? themeConfig.primaryHex : 'transparent',
+                    }}
+                  >
+                    {isSelected && <div className="w-2 h-2 bg-white rounded-full" />}
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="bg-orange-50 p-4 rounded-2xl border border-orange-200 flex justify-between items-center">
+          <div className="p-4 rounded-2xl border flex justify-between items-center" style={{ backgroundColor: themeConfig.bgHex, borderColor: `${themeConfig.primaryHex}30` }}>
             <span className="text-sm text-gray-700 font-semibold">최종 결제 금액</span>
-            <span className="text-2xl font-extrabold text-[#ff5532]">{unpaidItem.patientAmt.toLocaleString()}원</span>
+            <span className="text-2xl font-extrabold" style={{ color: themeConfig.primaryHex }}>
+              {unpaidItem.patientAmt.toLocaleString()}원
+            </span>
           </div>
 
           <button
             onClick={handleProcessPayment}
-            disabled={loading}
-            className="w-full py-4 bg-[#ff5532] hover:bg-[#e04726] text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+            disabled={loading || isOverPaymentLimit}
+            className="w-full py-4 text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+            style={{ backgroundColor: themeConfig.primaryHex }}
           >
             {loading ? '결제 승인 중...' : `${unpaidItem.patientAmt.toLocaleString()}원 결제하기`}
           </button>
@@ -203,14 +264,14 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
 
       {step === 'COMPLETE' && payResult && (
         <div className="flex-1 flex flex-col items-center justify-center text-center space-y-6 py-6">
-          <CheckCircle2 className="w-20 h-20 text-[#ff5532] animate-bounce" />
+          <CheckCircle2 className="w-20 h-20 animate-bounce" style={{ color: themeConfig.primaryHex }} />
           <div>
             <h2 className="text-2xl font-bold text-gray-900">결제가 완료되었습니다!</h2>
             <p className="text-sm text-gray-500 mt-1">{payResult.message}</p>
           </div>
 
-          <div className="bg-white p-6 rounded-3xl border-2 border-[#ff5532]/30 shadow-lg w-full max-w-sm space-y-3 text-left">
-            <div className="flex items-center gap-2 text-[#ff5532] font-bold border-b pb-2">
+          <div className="bg-white p-6 rounded-3xl border-2 shadow-lg w-full max-w-sm space-y-3 text-left" style={{ borderColor: `${themeConfig.primaryHex}30` }}>
+            <div className="flex items-center gap-2 font-bold border-b pb-2" style={{ color: themeConfig.primaryHex }}>
               <Receipt className="w-5 h-5" /> 모바일 전자 영수증
             </div>
             <div className="flex justify-between text-xs text-gray-500">
@@ -221,7 +282,7 @@ export const MobileReceive: React.FC<MobileReceiveProps> = ({ token, onBack }) =
               <span>승인일시</span>
               <span className="text-gray-800">{payResult.apprDate}</span>
             </div>
-            <div className="flex justify-between text-sm font-bold text-[#ff5532] pt-2 border-t">
+            <div className="flex justify-between text-sm font-bold pt-2 border-t" style={{ color: themeConfig.primaryHex }}>
               <span>승인금액</span>
               <span>{payResult.amount.toLocaleString()}원</span>
             </div>

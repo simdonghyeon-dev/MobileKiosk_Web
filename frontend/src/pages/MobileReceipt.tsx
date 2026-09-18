@@ -660,18 +660,18 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
         </div>
       )}
 
-      {/* 📜 NEW_PATIENT_TERMS (신환 약관 동의 및 전자 서명 페이지) */}
+      {/* 📜 NEW_PATIENT_TERMS (신환 약관 동의 및 전자 서명 페이지 - 모던 모바일 카드 디자인) */}
       {step === 'NEW_PATIENT_TERMS' && (
-        <div className="flex-1 flex flex-col justify-between py-2 space-y-3">
+        <div className="flex-1 flex flex-col justify-between py-2 space-y-4">
           <div className="text-center space-y-1">
             <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>
               약관 동의 및 전자 서명
             </h2>
-            <p className="text-xs text-gray-500">신환 등록을 위해 필수/선택 약관에 동의하고 서명해 주세요</p>
+            <p className="text-xs text-gray-500">원활한 진료 접수 및 본인확인을 위해 약관에 동의하고 서명해 주세요</p>
           </div>
 
-          <div className="flex-1 overflow-y-auto space-y-3 pr-1 max-h-[500px]">
-            {/* 0. 모든 약관 전체 동의 버튼 */}
+          <div className="bg-white p-5 rounded-3xl border-2 shadow-md space-y-4 max-w-sm mx-auto w-full max-h-[520px] overflow-y-auto" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
+            {/* 0. 모든 약관 전체 동의 버튼 (모던 대형 반전 토글 카드) */}
             <button
               type="button"
               onClick={() => {
@@ -679,48 +679,61 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 setNewPrivacyAgree(nextVal);
                 setNewMarketingAgree(nextVal);
               }}
-              className={`w-full p-3.5 rounded-2xl border-2 font-bold text-sm transition flex items-center justify-between shadow-sm ${
+              className={`w-full p-4 rounded-2xl border-2 font-bold text-sm transition flex items-center justify-between shadow-sm active:scale-98 ${
                 newPrivacyAgree && newMarketingAgree
-                  ? 'bg-slate-50 text-gray-900'
+                  ? 'text-gray-900'
                   : 'bg-white text-gray-700 hover:bg-slate-50 border-gray-200'
               }`}
               style={{
+                backgroundColor: newPrivacyAgree && newMarketingAgree ? themeConfig.bgHex : '#ffffff',
                 borderColor: newPrivacyAgree && newMarketingAgree ? themeConfig.primaryHex : '#e5e7eb',
               }}
             >
-              <span className="flex items-center gap-2">
+              <div className="flex items-center gap-2.5">
                 <CheckCircle2
-                  className="w-5 h-5"
+                  className="w-5 h-5 transition"
                   style={{
                     color: newPrivacyAgree && newMarketingAgree ? themeConfig.primaryHex : '#9ca3af',
                   }}
                 />
-                모든 약관 내용에 전체 동의합니다.
+                <span className="text-sm font-bold text-gray-900">모든 약관 내용에 전체 동의합니다</span>
+              </div>
+              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-gray-500 shrink-0">
+                전체 동의
               </span>
-              <span className="text-xs font-semibold text-gray-400">(필수 및 선택)</span>
             </button>
 
             {/* 1. 개인정보 수집 및 이용 동의 [필수] */}
-            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2">
-              <label
+            <div className="space-y-2 pt-1 border-t border-gray-100">
+              <button
+                type="button"
                 onClick={() => setNewPrivacyAgree(!newPrivacyAgree)}
-                className="flex items-center justify-between cursor-pointer"
+                className="w-full flex items-center justify-between text-left cursor-pointer group"
               >
-                <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                  <span
-                    className={`w-4 h-4 rounded border flex items-center justify-center text-xs font-bold ${
-                      newPrivacyAgree ? 'text-white' : 'border-gray-400 bg-white'
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-5 h-5 rounded-md border-2 flex items-center justify-center text-xs font-bold transition ${
+                      newPrivacyAgree ? 'border-transparent text-white' : 'border-gray-300 bg-white'
                     }`}
                     style={{ backgroundColor: newPrivacyAgree ? themeConfig.primaryHex : undefined }}
                   >
-                    ✓
+                    {newPrivacyAgree && '✓'}
+                  </div>
+                  <span className="text-xs font-bold text-gray-900">개인정보 수집 및 이용 동의</span>
+                  <span
+                    className="text-[10px] px-1.5 py-0.5 rounded font-bold text-white"
+                    style={{ backgroundColor: themeConfig.primaryHex }}
+                  >
+                    필수
                   </span>
-                  개인정보 수집 및 이용 동의 <span style={{ color: themeConfig.primaryHex }}>[필수]</span>
+                </div>
+                <span className={`text-[11px] font-semibold ${newPrivacyAgree ? 'text-[#ff5532]' : 'text-gray-400'}`} style={{ color: newPrivacyAgree ? themeConfig.primaryHex : undefined }}>
+                  {newPrivacyAgree ? '✓ 동의함' : '미동의'}
                 </span>
-                <span className="text-[11px] font-semibold text-gray-400">자세히보기</span>
-              </label>
+              </button>
 
-              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-36 overflow-y-auto font-sans leading-relaxed">
+              {/* 스크롤 가능한 법정 약관 전문 박스 */}
+              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-36 overflow-y-auto leading-relaxed">
                 <div>
                   <p className="font-bold text-gray-800">■ 수집하는 기본 개인정보 항목</p>
                   <p>- 이름, 주민등록번호, 연락처, 주소</p>
@@ -733,7 +746,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
 
                 <div>
                   <p className="font-bold text-gray-800">■ 개인정보의 보유 및 이용 기간</p>
-                  <p>- 밝은성모안과는 수집된 고객의 개인 정보와 환자 정보를 보관하는 법정 기간 (5년) 동안만 보유하며, 그 이후에는 DB를 삭제하고 있습니다.</p>
+                  <p>- 수집된 고객의 개인 정보와 환자 정보를 보관하는 법정 기간 (5년) 동안만 보유하며, 그 이후에는 DB를 삭제하고 있습니다.</p>
                   <p>- 정보 제공자가 개인정보 삭제를 요청할 경우 즉시 삭제합니다. 단, 법령의 규정에 의해 보유하도록 한 기간 동안은 보관할 수 있습니다.</p>
                   <p>- 소비자의 불만 또는 분쟁처리에 관한 기록 : 3년 (전자상거래 등에서의 소비자 보호에 관한 법률)</p>
                   <p>- 신용 정보의 수집/처리 및 이용 등에 관한 기록 : 3년 (신용 정보의 이용 및 보호에 관한 법률)</p>
@@ -748,26 +761,32 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             </div>
 
             {/* 2. 마케팅 서비스 제공에 대한 동의 [선택] */}
-            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2">
-              <label
+            <div className="space-y-2 pt-2 border-t border-gray-100">
+              <button
+                type="button"
                 onClick={() => setNewMarketingAgree(!newMarketingAgree)}
-                className="flex items-center justify-between cursor-pointer"
+                className="w-full flex items-center justify-between text-left cursor-pointer group"
               >
-                <span className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                  <span
-                    className={`w-4 h-4 rounded border flex items-center justify-center text-xs font-bold ${
-                      newMarketingAgree ? 'text-white' : 'border-gray-400 bg-white'
+                <div className="flex items-center gap-2">
+                  <div
+                    className={`w-5 h-5 rounded-md border-2 flex items-center justify-center text-xs font-bold transition ${
+                      newMarketingAgree ? 'border-transparent text-white' : 'border-gray-300 bg-white'
                     }`}
                     style={{ backgroundColor: newMarketingAgree ? themeConfig.primaryHex : undefined }}
                   >
-                    ✓
+                    {newMarketingAgree && '✓'}
+                  </div>
+                  <span className="text-xs font-bold text-gray-900">마케팅 서비스 제공 동의</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-200 text-gray-600">
+                    선택
                   </span>
-                  마케팅 서비스 제공에 대한 동의 <span className="text-gray-500">[선택]</span>
+                </div>
+                <span className="text-[11px] font-semibold text-gray-400">
+                  {newMarketingAgree ? '✓ 동의함' : '미동의'}
                 </span>
-                <span className="text-[11px] font-semibold text-gray-400">자세히보기</span>
-              </label>
+              </button>
 
-              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-28 overflow-y-auto font-sans leading-relaxed">
+              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-28 overflow-y-auto leading-relaxed">
                 <div>
                   <p className="font-bold text-gray-800">■ 수집하는 기본 개인정보 항목</p>
                   <p>- 이름, 연락처</p>
@@ -786,12 +805,20 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             </div>
 
             {/* 3. 전자 서명 패드 */}
-            <div className="bg-white p-4 rounded-2xl border border-gray-200 shadow-sm space-y-2">
-              <label className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                <Lock className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
-                3. 신환 환자 본인 전자 서명 <span style={{ color: themeConfig.primaryHex }}>[필수]</span>
+            <div className="space-y-2 pt-2 border-t border-gray-100">
+              <label className="text-xs font-bold text-gray-800 flex items-center justify-between">
+                <span className="flex items-center gap-1.5">
+                  <Lock className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
+                  3. 신환 환자 본인 전자 서명
+                </span>
+                <span
+                  className="text-[10px] px-1.5 py-0.5 rounded font-bold text-white"
+                  style={{ backgroundColor: themeConfig.primaryHex }}
+                >
+                  필수
+                </span>
               </label>
-              <div className="bg-slate-50 p-2 rounded-xl border border-gray-200">
+              <div className="bg-slate-50 p-2 rounded-2xl border border-gray-200">
                 <SignatureCanvas
                   onSave={(b64: string) => setNewSignatureBase64(b64)}
                   onClear={() => setNewSignatureBase64('')}
@@ -801,7 +828,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           </div>
 
           {/* 하단 탐색 버튼 */}
-          <div className="flex gap-2 pt-2">
+          <div className="flex gap-2 pt-2 max-w-sm mx-auto w-full">
             <button
               onClick={() => setStep('NEW_PATIENT_FORM')}
               className="py-3.5 px-4 bg-white border border-gray-300 text-gray-700 font-bold text-sm rounded-2xl hover:bg-gray-100 transition shadow-sm shrink-0"

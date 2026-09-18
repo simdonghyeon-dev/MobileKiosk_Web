@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../services/api';
-import { getSettings, THEME_CONFIGS, type KioskSettings } from '../services/settings';
+import { getSettings, subscribeSettingsChange, THEME_CONFIGS, type KioskSettings } from '../services/settings';
 import { ClipboardCheck, CreditCard, ShieldCheck, AlertTriangle, Settings } from 'lucide-react';
 
 interface MobileEntryProps {
@@ -16,11 +16,9 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
   const [settings, setSettings] = useState<KioskSettings>(getSettings());
 
   useEffect(() => {
-    const handleSettingsChange = () => {
+    return subscribeSettingsChange(() => {
       setSettings(getSettings());
-    };
-    window.addEventListener('kiosk-settings-changed', handleSettingsChange);
-    return () => window.removeEventListener('kiosk-settings-changed', handleSettingsChange);
+    });
   }, []);
 
   const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;

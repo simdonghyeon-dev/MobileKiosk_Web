@@ -1,5 +1,14 @@
 export type ThemeColor = 'orange' | 'green' | 'blue' | 'purple';
 
+export type CrmType = 'NONE' | 'SOFTCRM' | 'DR_CRM' | 'MD_OFFICE';
+
+export const CRM_OPTIONS: { label: string; value: CrmType }[] = [
+  { label: '사용안함', value: 'NONE' },
+  { label: 'SOFTCRM', value: 'SOFTCRM' },
+  { label: 'DR CRM', value: 'DR_CRM' },
+  { label: 'MD OFFICE', value: 'MD_OFFICE' },
+];
+
 export interface KioskSettings {
   // 메인 화면 설정
   hospitalName: string;
@@ -7,7 +16,7 @@ export interface KioskSettings {
 
   // 접수 설정
   patientType: 'ALL' | 'EXISTING_ONLY'; // 구환+신환 vs 구환만
-  useCrm: boolean;
+  crmType: CrmType;
   usePreQuestionnaire: boolean;
 
   // 수납 설정
@@ -20,7 +29,7 @@ export const DEFAULT_SETTINGS: KioskSettings = {
   hospitalName: '엠디병원 모바일 키오스크',
   themeColor: 'orange',
   patientType: 'ALL',
-  useCrm: true,
+  crmType: 'SOFTCRM',
   usePreQuestionnaire: true,
   maxPaymentAmount: 1000000, // 기본 100만원
 };
@@ -29,7 +38,12 @@ export const getSettings = (): KioskSettings => {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     if (saved) {
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(saved) };
+      const parsed = JSON.parse(saved);
+      // 기존 useCrm (boolean) 호환 처리
+      if (!parsed.crmType && parsed.useCrm !== undefined) {
+        parsed.crmType = parsed.useCrm ? 'SOFTCRM' : 'NONE';
+      }
+      return { ...DEFAULT_SETTINGS, ...parsed };
     }
   } catch (e) {
     console.error('설정 로드 실패:', e);
@@ -44,6 +58,23 @@ export const saveSettings = (newSettings: KioskSettings): void => {
   } catch (e) {
     console.error('설정 저장 실패:', e);
   }
+};
+
+export const subscribeSettingsChange = (callback: () => void): (() => void) => {
+  const handleCustomEvent = () => callback();
+  const handleStorageEvent = (e: StorageEvent) => {
+    if (e.key === SETTINGS_KEY || e.key === null) {
+      callback();
+    }
+  };
+
+  window.addEventListener('kiosk-settings-changed', handleCustomEvent);
+  window.addEventListener('storage', handleStorageEvent);
+
+  return () => {
+    window.removeEventListener('kiosk-settings-changed', handleCustomEvent);
+    window.removeEventListener('storage', handleStorageEvent);
+  };
 };
 
 export interface ThemeConfig {

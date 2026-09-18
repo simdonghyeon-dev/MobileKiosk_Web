@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../services/api';
-import { getSettings, THEME_CONFIGS, type KioskSettings } from '../services/settings';
+import { getSettings, subscribeSettingsChange, THEME_CONFIGS, type KioskSettings } from '../services/settings';
 import type { QrSession } from '../types';
 import { RefreshCw, Smartphone, Monitor, Settings } from 'lucide-react';
 
@@ -17,11 +17,9 @@ export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }
   const [settings, setSettings] = useState<KioskSettings>(getSettings());
 
   useEffect(() => {
-    const handleSettingsChange = () => {
+    return subscribeSettingsChange(() => {
       setSettings(getSettings());
-    };
-    window.addEventListener('kiosk-settings-changed', handleSettingsChange);
-    return () => window.removeEventListener('kiosk-settings-changed', handleSettingsChange);
+    });
   }, []);
 
   const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;

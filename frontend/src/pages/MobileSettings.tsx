@@ -3,6 +3,7 @@ import {
   getSettings,
   saveSettings,
   THEME_CONFIGS,
+  CRM_OPTIONS,
   type KioskSettings,
   type ThemeColor,
 } from '../services/settings';
@@ -194,9 +195,6 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
                   <div className="text-sm font-bold text-gray-900">구환 + 신환 모두 접수 허용 (권장)</div>
                   <div className="text-xs text-gray-500 mt-0.5">기존 환자 조회 및 처음 방문한 신환 등록 폼 제공</div>
                 </div>
-                {settings.patientType === 'ALL' && (
-                  <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: themeConfig.primaryHex }} />
-                )}
               </button>
 
               <button
@@ -212,31 +210,38 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
                   <div className="text-sm font-bold text-gray-900">구환(재진) 전용 접수만 허용</div>
                   <div className="text-xs text-gray-500 mt-0.5">기존 차트에 있는 환자만 검색 가능 (신환 등록 제한)</div>
                 </div>
-                {settings.patientType === 'EXISTING_ONLY' && (
-                  <CheckCircle2 className="w-5 h-5 shrink-0" style={{ color: themeConfig.primaryHex }} />
-                )}
               </button>
             </div>
           </div>
 
           {/* 2. CRM 연동 설정 */}
-          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm flex items-center justify-between">
-            <div className="space-y-0.5">
-              <label className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                <Database className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
-                2. 원내 CRM / EMR 실시간 연동
-              </label>
-              <p className="text-[11px] text-gray-500">접수 시 원내 EMR 대기열로 자동 전송</p>
+          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm space-y-3">
+            <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+              <Database className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
+              2. 원내 CRM / EMR 실시간 연동 시스템 선택
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {CRM_OPTIONS.map((opt) => {
+                const isSelected = settings.crmType === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    onClick={() => setSettings({ ...settings, crmType: opt.value })}
+                    className={`p-3 rounded-2xl border-2 text-center text-xs font-bold transition ${
+                      isSelected
+                        ? 'bg-slate-50 shadow-sm'
+                        : 'border-gray-200 bg-white hover:bg-slate-50 text-gray-700'
+                    }`}
+                    style={{
+                      borderColor: isSelected ? themeConfig.primaryHex : '#e5e7eb',
+                      color: isSelected ? themeConfig.primaryHex : undefined,
+                    }}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
             </div>
-            <button
-              onClick={() => setSettings({ ...settings, useCrm: !settings.useCrm })}
-              className={`w-12 h-6 rounded-full transition p-1 flex items-center ${
-                settings.useCrm ? 'justify-end' : 'justify-start bg-gray-300'
-              }`}
-              style={{ backgroundColor: settings.useCrm ? themeConfig.primaryHex : undefined }}
-            >
-              <span className="w-4 h-4 bg-white rounded-full shadow-md" />
-            </button>
           </div>
 
           {/* 3. 사전문진 사용 설정 */}

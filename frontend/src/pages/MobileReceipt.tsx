@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../services/api';
 import type { Patient, ReceiptResult } from '../types';
-import { getSettings, THEME_CONFIGS, type KioskSettings } from '../services/settings';
+import { getSettings, subscribeSettingsChange, THEME_CONFIGS, type KioskSettings } from '../services/settings';
 import { VirtualKeypad } from '../components/VirtualKeypad';
 import { SignatureCanvas } from '../components/SignatureCanvas';
 import { CheckCircle2, ArrowLeft, Building2, Lock, ShieldCheck, User, Calendar, Phone, MapPin, UserPlus } from 'lucide-react';
@@ -22,9 +22,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
   const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'NEW_PATIENT_TERMS' | 'PATIENT_INFO' | 'SIGNATURE' | 'COMPLETE'>('IDENTITY');
 
   useEffect(() => {
-    const handleSettingsChange = () => setSettings(getSettings());
-    window.addEventListener('kiosk-settings-changed', handleSettingsChange);
-    return () => window.removeEventListener('kiosk-settings-changed', handleSettingsChange);
+    return subscribeSettingsChange(() => setSettings(getSettings()));
   }, []);
 
   const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
@@ -386,20 +384,22 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
       {step === 'IDENTITY' && (
         <div className="flex-1 flex flex-col items-center justify-between py-4 space-y-4">
           <div className="w-full text-center space-y-1">
-            <h2 className="text-xl font-bold text-[#ff5532]">본인확인 정보를 입력해주세요</h2>
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>본인확인 정보를 입력해주세요</h2>
             <p className="text-xs text-gray-500">등록된 주민등록번호 또는 휴대폰번호</p>
           </div>
 
           <div className="flex gap-2 w-full max-w-sm">
             <button
               onClick={() => { setSearchType('JUMIN'); setActiveKeypadField('JUMIN_FRONT'); }}
-              className={`flex-1 py-3 font-semibold text-sm rounded-xl transition ${searchType === 'JUMIN' ? 'bg-[#ff5532] text-white shadow-md' : 'bg-gray-200 text-gray-700'}`}
+              className={`flex-1 py-3 font-semibold text-sm rounded-xl transition ${searchType === 'JUMIN' ? 'text-white shadow-md' : 'bg-gray-200 text-gray-700'}`}
+              style={{ backgroundColor: searchType === 'JUMIN' ? themeConfig.primaryHex : undefined }}
             >
               주민등록번호 (13자리)
             </button>
             <button
               onClick={() => { setSearchType('HP'); setActiveKeypadField('HP'); }}
-              className={`flex-1 py-3 font-semibold text-sm rounded-xl transition ${searchType === 'HP' ? 'bg-[#ff5532] text-white shadow-md' : 'bg-gray-200 text-gray-700'}`}
+              className={`flex-1 py-3 font-semibold text-sm rounded-xl transition ${searchType === 'HP' ? 'text-white shadow-md' : 'bg-gray-200 text-gray-700'}`}
+              style={{ backgroundColor: searchType === 'HP' ? themeConfig.primaryHex : undefined }}
             >
               휴대폰번호 (11자리)
             </button>
@@ -407,9 +407,9 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
 
           {searchType === 'JUMIN' && (
             <div className="w-full max-w-sm space-y-2">
-              <div className="bg-white p-4 rounded-2xl border-2 border-[#ff5532]/30 text-center shadow-inner space-y-2">
+              <div className="bg-white p-4 rounded-2xl border-2 text-center shadow-inner space-y-2" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
                 <div className="text-xs text-gray-400 font-semibold flex items-center justify-center gap-1">
-                  <Lock className="w-3.5 h-3.5 text-[#ff5532]" /> 주민등록번호 13자리 입력
+                  <Lock className="w-3.5 h-3.5" style={{ color: themeConfig.primaryHex }} /> 주민등록번호 13자리 입력
                 </div>
                 <div className="flex items-center justify-center gap-2 font-mono text-2xl font-bold text-gray-900">
                   <input
@@ -420,7 +420,8 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                     onFocus={() => setActiveKeypadField('JUMIN_FRONT')}
                     onChange={(e) => handleJuminFrontChange(e.target.value)}
                     placeholder="900101"
-                    className="w-28 text-center border-b-2 border-[#ff5532] bg-transparent focus:outline-none focus:border-[#e04726] tracking-wider placeholder:text-gray-300 placeholder:font-normal"
+                    className="w-28 text-center border-b-2 bg-transparent focus:outline-none tracking-wider placeholder:text-gray-300 placeholder:font-normal"
+                    style={{ borderColor: themeConfig.primaryHex }}
                   />
                   <span>-</span>
                   <div className="relative w-32 flex items-center justify-center">
@@ -433,13 +434,14 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                       onFocus={() => setActiveKeypadField('JUMIN_BACK')}
                       onChange={(e) => handleJuminBackChange(e.target.value)}
                       placeholder="1******"
-                      className="w-full text-center border-b-2 border-[#ff5532] bg-transparent focus:outline-none focus:border-[#e04726] tracking-widest placeholder:text-gray-300 placeholder:font-normal"
+                      className="w-full text-center border-b-2 bg-transparent focus:outline-none tracking-widest placeholder:text-gray-300 placeholder:font-normal"
+                      style={{ borderColor: themeConfig.primaryHex }}
                     />
                   </div>
                 </div>
               </div>
               <p className="text-[11px] text-gray-400 text-center flex items-center justify-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#ff5532]" />
+                <ShieldCheck className="w-3.5 h-3.5" style={{ color: themeConfig.primaryHex }} />
                 의료법 제22조에 의거 본인 확인 목적으로 안전하게 수집됩니다.
               </p>
             </div>
@@ -447,7 +449,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
 
           {searchType === 'HP' && (
             <div className="w-full max-w-sm space-y-2">
-              <div className="bg-white p-4 rounded-2xl border-2 border-[#ff5532]/30 text-center shadow-inner space-y-2">
+              <div className="bg-white p-4 rounded-2xl border-2 text-center shadow-inner space-y-2" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
                 <div className="text-xs text-gray-400 font-semibold">휴대폰 번호 11자리 입력</div>
                 <input
                   type="tel"
@@ -457,7 +459,8 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                   onFocus={() => setActiveKeypadField('HP')}
                   onChange={(e) => handleHpChange(e.target.value)}
                   placeholder="010-1234-5678"
-                  className="w-full text-center text-2xl font-mono font-bold tracking-widest text-gray-900 bg-transparent border-b-2 border-[#ff5532] focus:outline-none focus:border-[#e04726] placeholder:text-gray-300 placeholder:font-normal"
+                  className="w-full text-center text-2xl font-mono font-bold tracking-widest text-gray-900 bg-transparent border-b-2 focus:outline-none placeholder:text-gray-300 placeholder:font-normal"
+                  style={{ borderColor: themeConfig.primaryHex }}
                 />
               </div>
             </div>
@@ -514,29 +517,29 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
       {step === 'NEW_PATIENT_FORM' && (
         <div className="flex-1 flex flex-col justify-between py-2 space-y-4">
           <div className="text-center space-y-1">
-            <h2 className="text-xl font-bold text-[#ff5532]">신규 환자 정보 입력</h2>
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>신규 환자 정보 입력</h2>
             <p className="text-xs text-gray-500">처음 방문하셨군요! 순서대로 정보를 입력해주세요</p>
           </div>
 
-          <div className="bg-white p-5 rounded-3xl border-2 border-orange-200 shadow-md space-y-4 max-w-sm mx-auto w-full">
+          <div className="bg-white p-5 rounded-3xl border-2 shadow-md space-y-4 max-w-sm mx-auto w-full" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
             {/* 1. 성함 입력 */}
             <div className="space-y-1">
               <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
-                <User className="w-4 h-4 text-[#ff5532]" /> 1. 성함
+                <User className="w-4 h-4" style={{ color: themeConfig.primaryHex }} /> 1. 성함
               </label>
               <input
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="성함을 입력하세요 (예: 홍길동)"
-                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-bold text-base text-gray-900 bg-slate-50"
+                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none font-bold text-base text-gray-900 bg-slate-50"
               />
             </div>
 
             {/* 2. 주민등록번호 13자리 입력 */}
             <div className="space-y-1">
               <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
-                <Lock className="w-4 h-4 text-[#ff5532]" /> 2. 주민등록번호 (13자리)
+                <Lock className="w-4 h-4" style={{ color: themeConfig.primaryHex }} /> 2. 주민등록번호 (13자리)
               </label>
               <div className="flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-gray-300">
                 <input
@@ -547,7 +550,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                   onFocus={() => setActiveKeypadField('NEW_JUMIN_FRONT')}
                   onChange={(e) => handleNewJuminFrontChange(e.target.value)}
                   placeholder="900101"
-                  className="w-24 text-center font-mono font-bold text-lg bg-transparent focus:outline-none border-b border-gray-400 focus:border-[#ff5532]"
+                  className="w-24 text-center font-mono font-bold text-lg bg-transparent focus:outline-none border-b border-gray-400"
                 />
                 <span className="text-gray-500 font-bold">-</span>
                 <input
@@ -559,7 +562,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                   onFocus={() => setActiveKeypadField('NEW_JUMIN_BACK')}
                   onChange={(e) => handleNewJuminBackChange(e.target.value)}
                   placeholder="1******"
-                  className="flex-1 text-center font-mono font-bold text-lg bg-transparent focus:outline-none border-b border-gray-400 focus:border-[#ff5532] tracking-widest"
+                  className="flex-1 text-center font-mono font-bold text-lg bg-transparent focus:outline-none border-b border-gray-400 tracking-widest"
                 />
               </div>
             </div>
@@ -567,7 +570,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             {/* 3. 전화번호 11자리 입력 */}
             <div className="space-y-1">
               <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
-                <Phone className="w-4 h-4 text-[#ff5532]" /> 3. 전화번호 (11자리)
+                <Phone className="w-4 h-4" style={{ color: themeConfig.primaryHex }} /> 3. 전화번호 (11자리)
               </label>
               <input
                 type="tel"
@@ -577,7 +580,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 onFocus={() => setActiveKeypadField('NEW_HP')}
                 onChange={(e) => handleNewHpChange(e.target.value)}
                 placeholder="010-1234-5678"
-                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-mono font-bold text-base text-gray-900 bg-slate-50 text-center tracking-wider"
+                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none font-mono font-bold text-base text-gray-900 bg-slate-50 text-center tracking-wider"
               />
             </div>
 
@@ -585,9 +588,9 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             <div className="space-y-2">
               <label className="text-xs font-bold text-gray-600 flex items-center justify-between">
                 <span className="flex items-center gap-1">
-                  <MapPin className="w-4 h-4 text-[#ff5532]" /> 4. 주소
+                  <MapPin className="w-4 h-4" style={{ color: themeConfig.primaryHex }} /> 4. 주소
                 </span>
-                <span className="text-[10px] text-[#ff5532] font-semibold">도로명/지번 주소 검색</span>
+                <span className="text-[10px] font-semibold" style={{ color: themeConfig.primaryHex }}>도로명/지번 주소 검색</span>
               </label>
 
               {/* 1줄: 기본 주소 + 주소검색 버튼 */}
@@ -597,12 +600,13 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                   value={newAddress}
                   onChange={(e) => setNewAddress(e.target.value)}
                   placeholder="기본주소 (주소검색 클릭)"
-                  className="flex-1 p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-semibold text-sm text-gray-900 bg-slate-50"
+                  className="flex-1 p-3 rounded-xl border border-gray-300 focus:outline-none font-semibold text-sm text-gray-900 bg-slate-50"
                 />
                 <button
                   type="button"
                   onClick={handleOpenPostcode}
-                  className="px-3.5 py-3 bg-[#ff5532] hover:bg-[#e04726] active:bg-[#c93a1c] text-white font-bold text-xs rounded-xl shadow transition flex items-center gap-1 shrink-0"
+                  className="px-3.5 py-3 text-white font-bold text-xs rounded-xl shadow transition flex items-center gap-1 shrink-0"
+                  style={{ backgroundColor: themeConfig.primaryHex }}
                 >
                   <MapPin className="w-3.5 h-3.5" /> 주소검색
                 </button>

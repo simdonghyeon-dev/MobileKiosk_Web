@@ -16,6 +16,7 @@ export const App: React.FC = () => {
   const [showDevPanel, setShowDevPanel] = useState<boolean>(false);
   const [testSessionToken, setTestSessionToken] = useState<string | null>(null);
   const [testTimeLeft, setTestTimeLeft] = useState<number | null>(null);
+  const [showKioskSettings, setShowKioskSettings] = useState<boolean>(false);
 
   useEffect(() => {
     const handlePopState = () => setPathname(window.location.pathname);
@@ -61,9 +62,17 @@ export const App: React.FC = () => {
 
   // 1. 원내 키오스크 화면 모드 (/kiosk 접속 시)
   if (isKioskMode) {
+    if (showKioskSettings) {
+      return (
+        <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4">
+          <MobileSettings onClose={() => setShowKioskSettings(false)} />
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen bg-slate-900 flex flex-col">
-        <KioskDisplayQr />
+        <KioskDisplayQr onOpenSettings={() => setShowKioskSettings(true)} />
       </div>
     );
   }
@@ -75,7 +84,6 @@ export const App: React.FC = () => {
       {mode === 'MOBILE_ENTRY' && (
         <MobileEntry
           onSelectMenu={handleSelectMenu}
-          onOpenSettings={() => setMode('MOBILE_SETTINGS')}
         />
       )}
       {mode === 'MOBILE_RECEIPT' && (

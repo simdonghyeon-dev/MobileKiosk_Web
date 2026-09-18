@@ -1,6 +1,10 @@
 package com.mdkiosk.backend.service;
 
 import com.mdkiosk.backend.dto.*;
+import com.mdkiosk.backend.entity.PatientEntity;
+import com.mdkiosk.backend.repository.PatientRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -11,9 +15,12 @@ import java.util.List;
 import java.util.Random;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
+@RequiredArgsConstructor
 public class KioskBizService {
 
+    private final PatientRepository patientRepository;
     private final Random random = new Random();
 
     private final List<Patient> mockPatients = Arrays.asList(
@@ -29,8 +36,26 @@ public class KioskBizService {
     );
 
     public List<Patient> searchPatients(PatientSearchRequest req) {
-        String val = req.getSearchValue().replace("-", "");
+        String val = req.getSearchValue() != null ? req.getSearchValue().replace("-", "") : "";
 
+        try {
+            List<PatientEntity> dbResults = List.of();
+            if ("JUMIN".equals(req.getSearchType())) {
+                dbResults = patientRepository.searchByJuminNoPrefix(val);
+            } else if ("HP".equals(req.getSearchType())) {
+                dbResults = patientRepository.searchByHpNo(val, val);
+            }
+
+            if (dbResults != null && !dbResults.isEmpty()) {
+                return dbResults.stream()
+                        .map(PatientEntity::toDto)
+                        .collect(Collectors.toList());
+            }
+        } catch (Exception e) {
+            log.warn("MSSQL 환자 조회 중 오류 발생 (목업 데이터로 대체): {}", e.getMessage());
+        }
+
+        // DB 조회 결과 없는 경우 목업 데이터 fallback 검색
         if ("JUMIN".equals(req.getSearchType())) {
             List<Patient> list = mockPatients.stream()
                     .filter(p -> p.getJuminNo().replace("-", "").startsWith(val))
@@ -80,9 +105,20 @@ public class KioskBizService {
     }
 
     public UnpaidItem getUnpaidItem(String chartNo) {
-        Patient found = mockPatients.stream()
-                .filter(p -> p.getChartNo().equals(chartNo) || p.getHpNo().replace("-", "").endsWith(chartNo))
-                .findFirst().orElse(mockPatients.get(0));
+        Patient found = null;
+        try {
+            found = patientRepository.findById(chartNo)
+                    .map(PatientEntity::toDto)
+                    .orElse(null);
+        } catch (Exception e) {
+            log.warn("MSSQL 차트번호 조회 오류 (목업데이터대체): {}", e.getMessage());
+        }
+
+        if (found == null) {
+            found = mockPatients.stream()
+                    .filter(p -> p.getChartNo().equals(chartNo) || p.getHpNo().replace("-", "").endsWith(chartNo))
+                    .findFirst().orElse(mockPatients.get(0));
+        }
 
         return UnpaidItem.builder()
                 .chartNo(found.getChartNo())

@@ -1,14 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../services/api';
+import { getSettings, THEME_CONFIGS, type KioskSettings } from '../services/settings';
 import type { QrSession } from '../types';
-import { RefreshCw, Smartphone, Monitor } from 'lucide-react';
+import { RefreshCw, Smartphone, Monitor, Settings } from 'lucide-react';
 
-export const KioskDisplayQr: React.FC = () => {
+interface KioskDisplayQrProps {
+  onOpenSettings?: () => void;
+}
+
+export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }) => {
   const [session, setSession] = useState<QrSession | null>(null);
   const [mobileUrl, setMobileUrl] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [timeLeft, setTimeLeft] = useState<number>(300);
+  const [settings, setSettings] = useState<KioskSettings>(getSettings());
+
+  useEffect(() => {
+    const handleSettingsChange = () => {
+      setSettings(getSettings());
+    };
+    window.addEventListener('kiosk-settings-changed', handleSettingsChange);
+    return () => window.removeEventListener('kiosk-settings-changed', handleSettingsChange);
+  }, []);
+
+  const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
 
   const fetchSession = async () => {
     setLoading(true);
@@ -46,29 +62,49 @@ export const KioskDisplayQr: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6">
+    <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 relative">
+      {/* ⚙️ 우측 상단 환경설정 버튼 */}
+      {onOpenSettings && (
+        <button
+          onClick={onOpenSettings}
+          className="absolute top-6 right-6 bg-slate-800 hover:bg-slate-700 active:scale-95 text-slate-300 hover:text-white px-4 py-2.5 rounded-2xl border border-slate-700 transition shadow-lg flex items-center gap-2 text-sm font-semibold cursor-pointer z-10"
+          title="키오스크 환경설정"
+        >
+          <Settings className="w-4 h-4 text-slate-400" />
+          <span>환경 설정</span>
+        </button>
+      )}
+
       <div className="max-w-xl w-full bg-slate-800 rounded-3xl p-8 border border-slate-700 shadow-2xl flex flex-col items-center text-center space-y-6">
-        <div className="flex items-center gap-3 text-[#ff5532]">
+        <div className="flex items-center gap-3" style={{ color: themeConfig.primaryHex }}>
           <Monitor className="w-8 h-8" />
-          <h1 className="text-2xl font-bold tracking-tight">원내 대기열 키오스크 디스플레이</h1>
+          <h1 className="text-2xl font-bold tracking-tight">
+            {settings.hospitalName || '원내 대기열 키오스크 디스플레이'}
+          </h1>
         </div>
 
         <div className="bg-slate-700/50 p-4 rounded-2xl w-full border border-slate-600">
           <p className="text-lg font-medium text-slate-200">
-            스마트폰 카메라로 <span className="text-[#ff5532] font-bold">QR 코드</span>를 스캔하세요
+            스마트폰 카메라로 <span className="font-bold" style={{ color: themeConfig.primaryHex }}>QR 코드</span>를 스캔하세요
           </p>
           <p className="text-sm text-slate-400 mt-1">대기할 필요 없이 스마트폰에서 바로 접수 및 수납이 가능합니다.</p>
         </div>
 
-        <div className="relative bg-white p-6 rounded-3xl shadow-lg border-4 border-[#ff5532]/30 flex flex-col items-center">
+        <div
+          className="relative bg-white p-6 rounded-3xl shadow-lg border-4 flex flex-col items-center"
+          style={{ borderColor: `${themeConfig.primaryHex}40` }}
+        >
           {loading ? (
             <div className="w-64 h-64 flex items-center justify-center">
-              <RefreshCw className="w-10 h-10 text-[#ff5532] animate-spin" />
+              <RefreshCw className="w-10 h-10 animate-spin" style={{ color: themeConfig.primaryHex }} />
             </div>
           ) : mobileUrl ? (
             <>
               <QRCodeSVG value={mobileUrl} size={240} level="H" includeMargin={true} />
-              <div className="mt-3 flex items-center gap-2 bg-orange-50 text-[#ff5532] font-bold px-3 py-1 rounded-full text-sm">
+              <div
+                className="mt-3 flex items-center gap-2 font-bold px-3 py-1 rounded-full text-sm"
+                style={{ backgroundColor: themeConfig.bgHex, color: themeConfig.primaryHex }}
+              >
                 <Smartphone className="w-4 h-4" />
                 모바일 화면 바로가기 URL 생성됨
               </div>
@@ -85,7 +121,8 @@ export const KioskDisplayQr: React.FC = () => {
           <button
             onClick={fetchSession}
             disabled={loading}
-            className="flex items-center gap-1.5 bg-[#ff5532] hover:bg-[#e04726] active:bg-[#c93a1c] text-white font-semibold px-4 py-2 rounded-xl transition shadow-md"
+            className="flex items-center gap-1.5 font-semibold px-4 py-2 rounded-xl transition shadow-md text-white"
+            style={{ backgroundColor: themeConfig.primaryHex }}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
             QR 재발급

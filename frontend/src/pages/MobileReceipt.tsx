@@ -671,7 +671,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           </div>
 
           <div className="bg-white p-5 rounded-3xl border-2 shadow-md space-y-4 max-w-sm mx-auto w-full max-h-[520px] overflow-y-auto" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
-            {/* 0. 모든 약관 전체 동의 버튼 (모던 대형 반전 토글 카드) */}
+            {/* 0. 모든 약관 전체 동의 버튼 (체크박스 아이콘 제거, 타일 테두리/배경 채움 반응) */}
             <button
               type="button"
               onClick={() => {
@@ -679,46 +679,39 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 setNewPrivacyAgree(nextVal);
                 setNewMarketingAgree(nextVal);
               }}
-              className={`w-full p-4 rounded-2xl border-2 font-bold text-sm transition flex items-center justify-between shadow-sm active:scale-98 ${
-                newPrivacyAgree && newMarketingAgree
-                  ? 'text-gray-900'
-                  : 'bg-white text-gray-700 hover:bg-slate-50 border-gray-200'
-              }`}
+              className="w-full p-3.5 rounded-2xl border-2 font-bold text-sm transition flex items-center justify-between shadow-sm active:scale-98"
               style={{
                 backgroundColor: newPrivacyAgree && newMarketingAgree ? themeConfig.bgHex : '#ffffff',
                 borderColor: newPrivacyAgree && newMarketingAgree ? themeConfig.primaryHex : '#e5e7eb',
               }}
             >
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2
-                  className="w-5 h-5 transition"
-                  style={{
-                    color: newPrivacyAgree && newMarketingAgree ? themeConfig.primaryHex : '#9ca3af',
-                  }}
-                />
-                <span className="text-sm font-bold text-gray-900">모든 약관 내용에 전체 동의합니다</span>
-              </div>
-              <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-gray-500 shrink-0">
-                전체 동의
+              <span className="text-sm font-bold text-gray-900">모든 약관 내용에 전체 동의합니다</span>
+              <span
+                className={`text-[11px] font-bold px-2.5 py-1 rounded-full transition ${
+                  newPrivacyAgree && newMarketingAgree ? 'text-white shadow-sm' : 'bg-slate-100 text-gray-500'
+                }`}
+                style={{
+                  backgroundColor: newPrivacyAgree && newMarketingAgree ? themeConfig.primaryHex : undefined,
+                }}
+              >
+                {newPrivacyAgree && newMarketingAgree ? '✓ 전체 동의 완료' : '전체 동의'}
               </span>
             </button>
 
-            {/* 1. 개인정보 수집 및 이용 동의 [필수] */}
-            <div className="space-y-2 pt-1 border-t border-gray-100">
+            {/* 1. 개인정보 수집 및 이용 동의 [필수] (체크박스 제거, 테두리 & 배경 채움) */}
+            <div
+              className="p-3.5 rounded-2xl border-2 transition space-y-2 shadow-sm"
+              style={{
+                backgroundColor: newPrivacyAgree ? themeConfig.bgHex : '#ffffff',
+                borderColor: newPrivacyAgree ? themeConfig.primaryHex : '#e5e7eb',
+              }}
+            >
               <button
                 type="button"
                 onClick={() => setNewPrivacyAgree(!newPrivacyAgree)}
-                className="w-full flex items-center justify-between text-left cursor-pointer group"
+                className="w-full flex items-center justify-between text-left cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <div
-                    className={`w-5 h-5 rounded-md border-2 flex items-center justify-center text-xs font-bold transition ${
-                      newPrivacyAgree ? 'border-transparent text-white' : 'border-gray-300 bg-white'
-                    }`}
-                    style={{ backgroundColor: newPrivacyAgree ? themeConfig.primaryHex : undefined }}
-                  >
-                    {newPrivacyAgree && '✓'}
-                  </div>
                   <span className="text-xs font-bold text-gray-900">개인정보 수집 및 이용 동의</span>
                   <span
                     className="text-[10px] px-1.5 py-0.5 rounded font-bold text-white"
@@ -727,13 +720,18 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                     필수
                   </span>
                 </div>
-                <span className={`text-[11px] font-semibold ${newPrivacyAgree ? 'text-[#ff5532]' : 'text-gray-400'}`} style={{ color: newPrivacyAgree ? themeConfig.primaryHex : undefined }}>
-                  {newPrivacyAgree ? '✓ 동의함' : '미동의'}
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full transition ${
+                    newPrivacyAgree ? 'text-white' : 'bg-gray-100 text-gray-400'
+                  }`}
+                  style={{ backgroundColor: newPrivacyAgree ? themeConfig.primaryHex : undefined }}
+                >
+                  {newPrivacyAgree ? '✓ 동의함' : '동의하기'}
                 </span>
               </button>
 
               {/* 스크롤 가능한 법정 약관 전문 박스 */}
-              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-36 overflow-y-auto leading-relaxed">
+              <div className="bg-white p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-36 overflow-y-auto leading-relaxed">
                 <div>
                   <p className="font-bold text-gray-800">■ 수집하는 기본 개인정보 항목</p>
                   <p>- 이름, 주민등록번호, 연락처, 주소</p>
@@ -760,33 +758,36 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
               </div>
             </div>
 
-            {/* 2. 마케팅 서비스 제공에 대한 동의 [선택] */}
-            <div className="space-y-2 pt-2 border-t border-gray-100">
+            {/* 2. 마케팅 서비스 제공에 대한 동의 [선택] (체크박스 제거, 테두리 & 배경 채움) */}
+            <div
+              className="p-3.5 rounded-2xl border-2 transition space-y-2 shadow-sm"
+              style={{
+                backgroundColor: newMarketingAgree ? themeConfig.bgHex : '#ffffff',
+                borderColor: newMarketingAgree ? themeConfig.primaryHex : '#e5e7eb',
+              }}
+            >
               <button
                 type="button"
                 onClick={() => setNewMarketingAgree(!newMarketingAgree)}
-                className="w-full flex items-center justify-between text-left cursor-pointer group"
+                className="w-full flex items-center justify-between text-left cursor-pointer"
               >
                 <div className="flex items-center gap-2">
-                  <div
-                    className={`w-5 h-5 rounded-md border-2 flex items-center justify-center text-xs font-bold transition ${
-                      newMarketingAgree ? 'border-transparent text-white' : 'border-gray-300 bg-white'
-                    }`}
-                    style={{ backgroundColor: newMarketingAgree ? themeConfig.primaryHex : undefined }}
-                  >
-                    {newMarketingAgree && '✓'}
-                  </div>
                   <span className="text-xs font-bold text-gray-900">마케팅 서비스 제공 동의</span>
                   <span className="text-[10px] px-1.5 py-0.5 rounded font-bold bg-gray-200 text-gray-600">
                     선택
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-gray-400">
-                  {newMarketingAgree ? '✓ 동의함' : '미동의'}
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full transition ${
+                    newMarketingAgree ? 'text-white' : 'bg-gray-100 text-gray-400'
+                  }`}
+                  style={{ backgroundColor: newMarketingAgree ? themeConfig.primaryHex : undefined }}
+                >
+                  {newMarketingAgree ? '✓ 동의함' : '동의하기'}
                 </span>
               </button>
 
-              <div className="bg-slate-50 p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-28 overflow-y-auto leading-relaxed">
+              <div className="bg-white p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-28 overflow-y-auto leading-relaxed">
                 <div>
                   <p className="font-bold text-gray-800">■ 수집하는 기본 개인정보 항목</p>
                   <p>- 이름, 연락처</p>

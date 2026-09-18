@@ -5,7 +5,7 @@ import { ClipboardCheck, CreditCard, ShieldCheck, AlertTriangle, Settings } from
 
 interface MobileEntryProps {
   onSelectMenu: (menu: 'RECEIPT' | 'RECEIVE', token: string) => void;
-  onOpenSettings: () => void;
+  onOpenSettings?: () => void;
 }
 
 export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSettings }) => {
@@ -92,16 +92,16 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
         className="w-full text-center py-6 text-white rounded-3xl shadow-lg px-4 mb-4 relative"
         style={{ backgroundColor: themeConfig.primaryHex }}
       >
-        {/* ⚙️ 우측 상단 환경설정 버튼 */}
-        <button
-          onClick={onOpenSettings}
-          className="absolute top-4 right-4 bg-white/20 hover:bg-white/30 active:scale-90 text-white p-2 rounded-full transition backdrop-blur flex items-center gap-1 text-xs font-semibold"
-          title="키오스크 설정"
-        >
-          <Settings className="w-4 h-4" />
-          <span className="text-[11px] pr-0.5">설정</span>
-        </button>
-
+        {onOpenSettings && (
+          <button
+            onClick={onOpenSettings}
+            className="absolute top-4 right-4 bg-white/20 hover:bg-white/30 active:scale-90 text-white p-2 rounded-full transition backdrop-blur flex items-center gap-1 text-xs font-semibold"
+            title="키오스크 환경설정"
+          >
+            <Settings className="w-4 h-4 text-white" />
+            <span className="text-[11px] pr-0.5">설정</span>
+          </button>
+        )}
         <div className="inline-flex items-center gap-2 bg-white/20 px-3 py-1 rounded-full text-xs font-semibold mb-2">
           <ShieldCheck className="w-4 h-4 text-white/90" />
           모바일 보안 세션 연결됨

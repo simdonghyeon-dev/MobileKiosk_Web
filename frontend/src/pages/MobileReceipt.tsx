@@ -3,7 +3,7 @@ import { api } from '../services/api';
 import type { Patient, ReceiptResult } from '../types';
 import { VirtualKeypad } from '../components/VirtualKeypad';
 import { SignatureCanvas } from '../components/SignatureCanvas';
-import { CheckCircle2, ArrowLeft, Building2, Lock, ShieldCheck, User, Calendar, Phone, MapPin } from 'lucide-react';
+import { CheckCircle2, ArrowLeft, Building2, Lock, ShieldCheck, User, Calendar, Phone, MapPin, UserPlus } from 'lucide-react';
 
 interface MobileReceiptProps {
   token: string;
@@ -11,22 +11,30 @@ interface MobileReceiptProps {
 }
 
 export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) => {
-  const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'PATIENT_INFO' | 'SIGNATURE' | 'COMPLETE'>('IDENTITY');
+  const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'PATIENT_INFO' | 'SIGNATURE' | 'COMPLETE'>('IDENTITY');
   const [searchType, setSearchType] = useState<'JUMIN' | 'HP'>('JUMIN');
   
   // 📱 디바이스 감지 (모바일 스마트폰 vs PC/대형 모니터)
   const [isMobile, setIsMobile] = useState<boolean>(false);
 
-  // 주민등록번호 (앞 6자리 / 뒤 7자리)
+  // 본인확인 주민등록번호 (앞 6자리 / 뒤 7자리)
   const [juminFront, setJuminFront] = useState<string>('');
   const [juminBack, setJuminBack] = useState<string>('');
 
-  // 휴대폰번호 (11자리, 실시간 포맷팅)
+  // 본인확인 휴대폰번호 (11자리, 실시간 포맷팅)
   const [hpNumber, setHpNumber] = useState<string>('010');
 
-  // 가상 키패드용 활성 필드 (JUMIN_FRONT, JUMIN_BACK, HP)
-  const [activeKeypadField, setActiveKeypadField] = useState<'JUMIN_FRONT' | 'JUMIN_BACK' | 'HP'>('JUMIN_FRONT');
+  // 가상 키패드용 활성 필드 (JUMIN_FRONT, JUMIN_BACK, HP, NEW_JUMIN_FRONT, NEW_JUMIN_BACK, NEW_HP)
+  const [activeKeypadField, setActiveKeypadField] = useState<'JUMIN_FRONT' | 'JUMIN_BACK' | 'HP' | 'NEW_JUMIN_FRONT' | 'NEW_JUMIN_BACK' | 'NEW_HP'>('JUMIN_FRONT');
   const juminBackRef = useRef<HTMLInputElement>(null);
+  const newJuminBackRef = useRef<HTMLInputElement>(null);
+
+  // 📝 [신환 등록 폼 전용 상태] (성함 -> 주민번호 -> 전화번호 -> 주소 순차 입력)
+  const [newName, setNewName] = useState<string>('');
+  const [newJuminFront, setNewJuminFront] = useState<string>('');
+  const [newJuminBack, setNewJuminBack] = useState<string>('');
+  const [newHpNumber, setNewHpNumber] = useState<string>('010');
+  const [newAddress, setNewAddress] = useState<string>('');
 
   // 환자 다수/단일 상태
   const [patientList, setPatientList] = useState<Patient[]>([]);
@@ -73,6 +81,33 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     setHpNumber(formatted);
   };
 
+  // 신환 주민번호 입력 핸들러 (자동 이동 포함)
+  const handleNewJuminFrontChange = (val: string) => {
+    const cleanVal = val.replace(/\D/g, '').slice(0, 6);
+    setNewJuminFront(cleanVal);
+    if (cleanVal.length === 6 && newJuminBackRef.current) {
+      newJuminBackRef.current.focus();
+      setActiveKeypadField('NEW_JUMIN_BACK');
+    }
+  };
+
+  const handleNewJuminBackChange = (val: string) => {
+    const cleanVal = val.replace(/\D/g, '').slice(0, 7);
+    setNewJuminBack(cleanVal);
+  };
+
+  // 신환 전화번호 하이픈 포맷팅
+  const handleNewHpChange = (val: string) => {
+    const raw = val.replace(/\D/g, '').slice(0, 11);
+    let formatted = raw;
+    if (raw.length > 3 && raw.length <= 7) {
+      formatted = `${raw.slice(0, 3)}-${raw.slice(3)}`;
+    } else if (raw.length > 7) {
+      formatted = `${raw.slice(0, 3)}-${raw.slice(3, 7)}-${raw.slice(7)}`;
+    }
+    setNewHpNumber(formatted);
+  };
+
   const getSearchValue = () => {
     if (searchType === 'JUMIN') {
       return `${juminFront}-${juminBack}`;
@@ -108,17 +143,65 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           setPatient(res.patients[0]);
           setStep('PATIENT_CONFIRM');
         }
-      } else if (res.data) {
-        setPatient(res.data);
-        setStep('PATIENT_CONFIRM');
-      } else {
-        alert(res.message || '조회된 환자 정보가 없습니다.');
+      } else if (res.isNew || !res.success) {
+        // 🆕 신환 환자일 경우 ➔ 신환 등록 폼으로 이동!
+        if (searchType === 'JUMIN') {
+          setNewJuminFront(juminFront);
+          setNewJuminBack(juminBack);
+        } else {
+          setNewHpNumber(hpNumber);
+        }
+        setStep('NEW_PATIENT_FORM');
       }
     } catch (e) {
       alert('환자 조회 중 오류가 발생했습니다.');
     } finally {
       setLoading(false);
     }
+  };
+
+  // 📝 신환 등록 완료 시 Patient 생성
+  const handleCreateNewPatient = () => {
+    if (!newName.trim()) {
+      alert('성함을 입력해주세요.');
+      return;
+    }
+    if (newJuminFront.length < 6 || newJuminBack.length < 7) {
+      alert('주민등록번호 13자리를 정확히 입력해주세요.');
+      return;
+    }
+    if (newHpNumber.replace(/-/g, '').length < 10) {
+      alert('전화번호 11자리를 정확히 입력해주세요.');
+      return;
+    }
+    if (!newAddress.trim()) {
+      alert('주소를 입력해주세요.');
+      return;
+    }
+
+    // 생년월일 추출 (예: 900101 -> 1990-01-01)
+    let birth = '2000-01-01';
+    if (newJuminFront.length === 6) {
+      const yy = newJuminFront.slice(0, 2);
+      const mm = newJuminFront.slice(2, 4);
+      const dd = newJuminFront.slice(4, 6);
+      const prefix = ['1', '2', '5', '6'].includes(newJuminBack.slice(0, 1)) ? '19' : '20';
+      birth = `${prefix}${yy}-${mm}-${dd}`;
+    }
+
+    const createdPatient: Patient = {
+      chartNo: 'NEW' + Math.floor(1000 + Math.random() * 9000),
+      name: newName,
+      juminNo: `${newJuminFront}-${newJuminBack}`,
+      birthDate: birth,
+      hpNo: newHpNumber,
+      address: newAddress,
+      isNew: true,
+      recentDept: '신규접수'
+    };
+
+    setPatient(createdPatient);
+    setStep('PATIENT_CONFIRM');
   };
 
   // 상황 1(MULTIPLE_PATIENTS)에서 선택 완료 후 다음 클릭
@@ -170,14 +253,24 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
   };
 
   const handleVirtualKeypadChange = (newVal: string) => {
-    if (searchType === 'JUMIN') {
-      if (activeKeypadField === 'JUMIN_FRONT') {
-        handleJuminFrontChange(newVal);
+    if (step === 'IDENTITY') {
+      if (searchType === 'JUMIN') {
+        if (activeKeypadField === 'JUMIN_FRONT') {
+          handleJuminFrontChange(newVal);
+        } else {
+          handleJuminBackChange(newVal);
+        }
       } else {
-        handleJuminBackChange(newVal);
+        handleHpChange(newVal);
       }
-    } else {
-      handleHpChange(newVal);
+    } else if (step === 'NEW_PATIENT_FORM') {
+      if (activeKeypadField === 'NEW_JUMIN_FRONT') {
+        handleNewJuminFrontChange(newVal);
+      } else if (activeKeypadField === 'NEW_JUMIN_BACK') {
+        handleNewJuminBackChange(newVal);
+      } else if (activeKeypadField === 'NEW_HP') {
+        handleNewHpChange(newVal);
+      }
     }
   };
 
@@ -303,17 +396,153 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             </div>
           )}
 
-          <button
-            onClick={handleSearch}
-            disabled={loading || !isFormValid()}
-            className="w-full max-w-sm py-4 bg-[#ff5532] hover:bg-[#e04726] active:bg-[#c93a1c] text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50 mt-2"
-          >
-            {loading ? '조회 중...' : '다음 단계'}
-          </button>
+          <div className="w-full max-w-sm space-y-2 mt-2">
+            <button
+              onClick={handleSearch}
+              disabled={loading || !isFormValid()}
+              className="w-full py-4 bg-[#ff5532] hover:bg-[#e04726] active:bg-[#c93a1c] text-white font-bold text-lg rounded-2xl shadow-lg transition disabled:opacity-50"
+            >
+              {loading ? '조회 중...' : '다음 단계'}
+            </button>
+            <button
+              onClick={() => setStep('NEW_PATIENT_FORM')}
+              className="w-full py-2.5 bg-orange-100 hover:bg-orange-200 text-[#ff5532] font-semibold text-xs rounded-xl transition flex items-center justify-center gap-1"
+            >
+              <UserPlus className="w-4 h-4" /> 처음 방문하셨나요? (신환 바로등록)
+            </button>
+          </div>
         </div>
       )}
 
-      {/* 🟠 상황 1: MULTIPLE_PATIENTS (동일 번호 다수 환자 선택 - 모던 모바일 디자인 스타일) */}
+      {/* 🆕 NEW_PATIENT_FORM (신환 환자 순차적 입력 폼: 성함 -> 주민번호 -> 전화번호 -> 주소) */}
+      {step === 'NEW_PATIENT_FORM' && (
+        <div className="flex-1 flex flex-col justify-between py-2 space-y-4">
+          <div className="text-center space-y-1">
+            <h2 className="text-xl font-bold text-[#ff5532]">신규 환자 정보 입력</h2>
+            <p className="text-xs text-gray-500">처음 방문하셨군요! 순서대로 정보를 입력해주세요</p>
+          </div>
+
+          <div className="bg-white p-5 rounded-3xl border-2 border-orange-200 shadow-md space-y-4 max-w-sm mx-auto w-full">
+            {/* 1. 성함 입력 */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
+                <User className="w-4 h-4 text-[#ff5532]" /> 1. 성함
+              </label>
+              <input
+                type="text"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                placeholder="성함을 입력하세요 (예: 홍길동)"
+                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-bold text-base text-gray-900 bg-slate-50"
+              />
+            </div>
+
+            {/* 2. 주민등록번호 13자리 입력 */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
+                <Lock className="w-4 h-4 text-[#ff5532]" /> 2. 주민등록번호 (13자리)
+              </label>
+              <div className="flex items-center gap-2 bg-slate-50 p-2.5 rounded-xl border border-gray-300">
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={newJuminFront}
+                  onFocus={() => setActiveKeypadField('NEW_JUMIN_FRONT')}
+                  onChange={(e) => handleNewJuminFrontChange(e.target.value)}
+                  placeholder="900101"
+                  className="w-24 text-center font-mono font-bold text-lg bg-transparent focus:outline-none border-b border-gray-400 focus:border-[#ff5532]"
+                />
+                <span className="text-gray-500 font-bold">-</span>
+                <input
+                  ref={newJuminBackRef}
+                  type="password"
+                  inputMode="numeric"
+                  maxLength={7}
+                  value={newJuminBack}
+                  onFocus={() => setActiveKeypadField('NEW_JUMIN_BACK')}
+                  onChange={(e) => handleNewJuminBackChange(e.target.value)}
+                  placeholder="1******"
+                  className="flex-1 text-center font-mono font-bold text-lg bg-transparent focus:outline-none border-b border-gray-400 focus:border-[#ff5532] tracking-widest"
+                />
+              </div>
+            </div>
+
+            {/* 3. 전화번호 11자리 입력 */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
+                <Phone className="w-4 h-4 text-[#ff5532]" /> 3. 전화번호 (11자리)
+              </label>
+              <input
+                type="tel"
+                inputMode="numeric"
+                maxLength={13}
+                value={newHpNumber}
+                onFocus={() => setActiveKeypadField('NEW_HP')}
+                onChange={(e) => handleNewHpChange(e.target.value)}
+                placeholder="010-1234-5678"
+                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-mono font-bold text-base text-gray-900 bg-slate-50 text-center tracking-wider"
+              />
+            </div>
+
+            {/* 4. 주소 입력 (주소 API 보류, 텍스트 입력) */}
+            <div className="space-y-1">
+              <label className="text-xs font-bold text-gray-600 flex items-center justify-between">
+                <span className="flex items-center gap-1">
+                  <MapPin className="w-4 h-4 text-[#ff5532]" /> 4. 주소
+                </span>
+                <span className="text-[10px] text-gray-400 font-normal">(주소 API 보류)</span>
+              </label>
+              <input
+                type="text"
+                value={newAddress}
+                onChange={(e) => setNewAddress(e.target.value)}
+                placeholder="주소를 입력하세요 (예: 서울시 강남구 테헤란로 123)"
+                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-semibold text-sm text-gray-900 bg-slate-50"
+              />
+            </div>
+          </div>
+
+          {!isMobile && (
+            <div className="w-full max-w-sm mx-auto">
+              <VirtualKeypad
+                value={
+                  activeKeypadField === 'NEW_JUMIN_FRONT'
+                    ? newJuminFront
+                    : activeKeypadField === 'NEW_JUMIN_BACK'
+                    ? newJuminBack
+                    : newHpNumber.replace(/-/g, '')
+                }
+                onChange={handleVirtualKeypadChange}
+                maxLength={
+                  activeKeypadField === 'NEW_JUMIN_FRONT'
+                    ? 6
+                    : activeKeypadField === 'NEW_JUMIN_BACK'
+                    ? 7
+                    : 11
+                }
+              />
+            </div>
+          )}
+
+          <div className="flex gap-2 pt-2">
+            <button
+              onClick={() => setStep('IDENTITY')}
+              className="py-3.5 px-5 bg-white border border-gray-300 text-gray-700 font-bold text-sm rounded-2xl hover:bg-gray-100 transition shadow-sm"
+            >
+              ← 이전
+            </button>
+            <button
+              onClick={handleCreateNewPatient}
+              className="flex-1 py-3.5 bg-[#ff5532] hover:bg-[#e04726] text-white font-bold text-base rounded-2xl shadow-lg transition"
+            >
+              신환 정보 등록 완료 (다음) →
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 🟠 상황 1: MULTIPLE_PATIENTS (동일 번호 다수 환자 선택) */}
       {step === 'MULTIPLE_PATIENTS' && (
         <div className="flex-1 flex flex-col justify-between py-2 space-y-4">
           <div className="text-center space-y-1">
@@ -367,7 +596,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
         </div>
       )}
 
-      {/* 🟠 상황 2: PATIENT_CONFIRM (단일 환자 상세 정보 확인 - 모던 모바일 카드 디자인 스타일) */}
+      {/* 🟠 상황 2: PATIENT_CONFIRM (단일 환자 상세 정보 확인) */}
       {step === 'PATIENT_CONFIRM' && patient && (
         <div className="flex-1 flex flex-col justify-between py-2 space-y-4">
           <div className="text-center space-y-1">

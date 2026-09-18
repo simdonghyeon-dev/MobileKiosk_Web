@@ -10,6 +10,12 @@ interface MobileReceiptProps {
   onBack: () => void;
 }
 
+declare global {
+  interface Window {
+    daum: any;
+  }
+}
+
 export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) => {
   const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'PATIENT_INFO' | 'SIGNATURE' | 'COMPLETE'>('IDENTITY');
   const [searchType, setSearchType] = useState<'JUMIN' | 'HP'>('JUMIN');
@@ -28,6 +34,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
   const [activeKeypadField, setActiveKeypadField] = useState<'JUMIN_FRONT' | 'JUMIN_BACK' | 'HP' | 'NEW_JUMIN_FRONT' | 'NEW_JUMIN_BACK' | 'NEW_HP'>('JUMIN_FRONT');
   const juminBackRef = useRef<HTMLInputElement>(null);
   const newJuminBackRef = useRef<HTMLInputElement>(null);
+  const detailAddressRef = useRef<HTMLInputElement>(null);
 
   // 📝 [신환 등록 폼 전용 상태] (성함 -> 주민번호 -> 전화번호 -> 주소 순차 입력)
   const [newName, setNewName] = useState<string>('');
@@ -35,6 +42,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
   const [newJuminBack, setNewJuminBack] = useState<string>('');
   const [newHpNumber, setNewHpNumber] = useState<string>('010');
   const [newAddress, setNewAddress] = useState<string>('');
+  const [newDetailAddress, setNewDetailAddress] = useState<string>('');
 
   // 환자 다수/단일 상태
   const [patientList, setPatientList] = useState<Patient[]>([]);
@@ -160,6 +168,47 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     }
   };
 
+  // 🗺️ 다음/카카오 우편번호 주소 검색 API 팝업 로드 및 실행
+  const handleOpenPostcode = () => {
+    const openDaumPostcode = () => {
+      new window.daum.Postcode({
+        oncomplete: (data: any) => {
+          let fullAddress = data.address;
+          let extraAddress = '';
+
+          if (data.addressType === 'R') {
+            if (data.bname !== '') {
+              extraAddress += data.bname;
+            }
+            if (data.buildingName !== '') {
+              extraAddress += extraAddress !== '' ? `, ${data.buildingName}` : data.buildingName;
+            }
+            fullAddress += extraAddress !== '' ? ` (${extraAddress})` : '';
+          }
+
+          setNewAddress(fullAddress);
+          if (detailAddressRef.current) {
+            detailAddressRef.current.focus();
+          }
+        }
+      }).open();
+    };
+
+    if (window.daum && window.daum.Postcode) {
+      openDaumPostcode();
+    } else {
+      const script = document.createElement('script');
+      script.src = 'https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js';
+      script.onload = () => {
+        openDaumPostcode();
+      };
+      script.onerror = () => {
+        alert('주소 검색 서비스를 불러오는 중 오류가 발생했습니다.');
+      };
+      document.head.appendChild(script);
+    }
+  };
+
   // 📝 신환 등록 완료 시 Patient 생성
   const handleCreateNewPatient = () => {
     if (!newName.trim()) {
@@ -175,9 +224,13 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
       return;
     }
     if (!newAddress.trim()) {
-      alert('주소를 입력해주세요.');
+      alert('기본 주소를 입력하시거나 주소검색을 진행해주세요.');
       return;
     }
+
+    const combinedAddress = newDetailAddress.trim()
+      ? `${newAddress.trim()} ${newDetailAddress.trim()}`
+      : newAddress.trim();
 
     // 생년월일 추출 (예: 900101 -> 1990-01-01)
     let birth = '2000-01-01';
@@ -195,7 +248,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
       juminNo: `${newJuminFront}-${newJuminBack}`,
       birthDate: birth,
       hpNo: newHpNumber,
-      address: newAddress,
+      address: combinedAddress,
       isNew: true,
       recentDept: '신규접수'
     };
@@ -485,19 +538,40 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
               />
             </div>
 
-            {/* 4. 주소 입력 (주소 API 보류, 텍스트 입력) */}
-            <div className="space-y-1">
+            {/* 4. 주소 입력 (기본주소 + 상세주소 2줄 구조 & 주소 검색 API 연동) */}
+            <div className="space-y-2">
               <label className="text-xs font-bold text-gray-600 flex items-center justify-between">
                 <span className="flex items-center gap-1">
                   <MapPin className="w-4 h-4 text-[#ff5532]" /> 4. 주소
                 </span>
-                <span className="text-[10px] text-gray-400 font-normal">(주소 API 보류)</span>
+                <span className="text-[10px] text-[#ff5532] font-semibold">도로명/지번 주소 검색</span>
               </label>
+
+              {/* 1줄: 기본 주소 + 주소검색 버튼 */}
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newAddress}
+                  onChange={(e) => setNewAddress(e.target.value)}
+                  placeholder="기본주소 (주소검색 클릭)"
+                  className="flex-1 p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-semibold text-sm text-gray-900 bg-slate-50"
+                />
+                <button
+                  type="button"
+                  onClick={handleOpenPostcode}
+                  className="px-3.5 py-3 bg-[#ff5532] hover:bg-[#e04726] active:bg-[#c93a1c] text-white font-bold text-xs rounded-xl shadow transition flex items-center gap-1 shrink-0"
+                >
+                  <MapPin className="w-3.5 h-3.5" /> 주소검색
+                </button>
+              </div>
+
+              {/* 2줄: 상세 주소 */}
               <input
+                ref={detailAddressRef}
                 type="text"
-                value={newAddress}
-                onChange={(e) => setNewAddress(e.target.value)}
-                placeholder="주소를 입력하세요 (예: 서울시 강남구 테헤란로 123)"
+                value={newDetailAddress}
+                onChange={(e) => setNewDetailAddress(e.target.value)}
+                placeholder="상세주소를 입력하세요 (예: 101동 202호)"
                 className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-semibold text-sm text-gray-900 bg-slate-50"
               />
             </div>

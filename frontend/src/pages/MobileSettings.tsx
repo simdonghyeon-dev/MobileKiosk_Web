@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import { api } from '../services/api';
+import React, { useState, useEffect } from 'react';
 import {
   getSettings,
   saveSettings,
+  refreshSettings,
   THEME_CONFIGS,
-  CRM_OPTIONS,
   type KioskSettings,
   type ThemeColor,
 } from '../services/settings';
@@ -13,8 +14,6 @@ import {
   Building2,
   Palette,
   UserCheck,
-  Database,
-  FileText,
   CreditCard,
   CheckCircle2,
   Save,
@@ -26,24 +25,59 @@ interface MobileSettingsProps {
 
 export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
   const [settings, setSettings] = useState<KioskSettings>(getSettings());
-  const [tab, setTab] = useState<'MAIN' | 'RECEIPT' | 'RECEIVE'>('MAIN');
+  const [tab, setTab] = useState<'MAIN' | 'RECEIPT' | 'RECEIVE' | 'OPTION'>('MAIN');
   const [savedSuccess, setSavedSuccess] = useState<boolean>(false);
 
   const themeConfig = THEME_CONFIGS[settings.themeColor];
 
-  const handleSave = () => {
-    saveSettings(settings);
-    setSavedSuccess(true);
-    setTimeout(() => {
-      setSavedSuccess(false);
-      onClose();
-    }, 800);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    refreshSettings().then((value) => {
+      if (active) { setSettings(value); setLoading(false); }
+    }).catch(() => {
+      if (active) setError('서버 설정을 불러오지 못했습니다. 설정 화면을 다시 열어 주세요.');
+    });
+    return () => { active = false; };
+  }, []);
+
+  const [receiptUsers, setReceiptUsers] = useState<{ id: string; name: string }[]>([]);
+  const [usersLoading, setUsersLoading] = useState(true);
+  const [usersError, setUsersError] = useState('');
+  const [usersAttempt, setUsersAttempt] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setUsersLoading(true);
+    setUsersError('');
+    api.getReceiptUsers().then((users) => {
+      if (active) setReceiptUsers(users);
+    }).catch(() => {
+      if (active) setUsersError('접수 담당자 목록을 불러오지 못했습니다.');
+    }).finally(() => { if (active) setUsersLoading(false); });
+    return () => { active = false; };
+  }, [usersAttempt]);
+
+  const handleSave = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await saveSettings(settings);
+      setSavedSuccess(true);
+      setTimeout(onClose, 800);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '설정 저장에 실패했습니다.');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200 font-sans">
+    <div className="mobile-screen bg-slate-50 flex flex-col items-center justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200 font-sans">
       {/* 🔝 상단 헤더 */}
-      <header className="w-full flex items-center justify-between py-4 px-2 border-b border-gray-200 bg-white rounded-2xl shadow-sm mb-3">
+      <header className="w-full flex items-center justify-between py-2.5 px-2 border-b border-gray-200 bg-white rounded-2xl shadow-sm mb-3">
         <button
           onClick={onClose}
           className="p-2 rounded-xl text-gray-600 hover:bg-gray-100 active:scale-95 transition flex items-center gap-1 text-sm font-semibold"
@@ -56,6 +90,7 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
         </div>
         <div className="w-12"></div>
       </header>
+      <fieldset disabled={loading || saving || savedSuccess} className="w-full min-w-0 border-0 p-0 m-0">
 
       {/* 🗂️ 탭 메인 카테고리 (메인 / 접수 / 수납) */}
       <div className="w-full bg-white p-1.5 rounded-2xl border border-gray-200 shadow-sm flex gap-1 mb-4">
@@ -100,13 +135,26 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
         >
           <CreditCard className="w-3.5 h-3.5" /> 수납 설정
         </button>
+        <button
+            onClick={() => setTab('OPTION')}
+            className={`flex-1 py-2.5 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1 ${
+                tab === 'OPTION'
+                    ? 'text-white shadow-md'
+                    : 'text-gray-600 hover:bg-gray-100'
+            }`}
+            style={{
+              backgroundColor: tab === 'OPTION' ? themeConfig.primaryHex : undefined,
+            }}
+        >
+          <CreditCard className="w-3.5 h-3.5" /> 부가 설정
+        </button>
       </div>
 
       {/* 📄 탭 1: 메인 화면 설정 */}
       {tab === 'MAIN' && (
-        <div className="w-full flex-1 space-y-4">
+        <div className="w-full flex-1 space-y-2">
           {/* 1. 병원명 수정 */}
-          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm space-y-2">
+          <div className="bg-white p-3 rounded-3xl border border-gray-200 shadow-sm space-y-2">
             <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
               <Building2 className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
               1. 키오스크 병원 이름 수정
@@ -123,7 +171,7 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
           </div>
 
           {/* 2. 전체 테마 색상 선택 */}
-          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm space-y-3">
+          <div className="bg-white p-3 rounded-3xl border border-gray-200 shadow-sm space-y-3">
             <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
               <Palette className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
               2. 전체 브랜드 테마 색상 선택
@@ -150,7 +198,6 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
                       />
                       <span className="text-xs font-bold text-gray-800">{conf.name}</span>
                     </div>
-                    {isSelected && <CheckCircle2 className="w-4 h-4 text-slate-800" />}
                   </button>
                 );
               })}
@@ -163,7 +210,7 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
                 className="p-3 rounded-xl text-white font-bold text-xs shadow-sm flex items-center justify-between"
                 style={{ backgroundColor: themeConfig.primaryHex }}
               >
-                <span>{settings.hospitalName || '엠디병원 모바일 키오스크'}</span>
+                <span>{settings.hospitalName || ''}</span>
                 <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full">PREVIEW</span>
               </div>
             </div>
@@ -173,9 +220,9 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
 
       {/* 📄 탭 2: 접수 설정 */}
       {tab === 'RECEIPT' && (
-        <div className="w-full flex-1 space-y-4">
+        <div className="w-full flex-1 space-y-2">
           {/* 1. 접수 대상 선택 */}
-          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm space-y-3">
+          <div className="bg-white p-3 rounded-3xl border border-gray-200 shadow-sm space-y-3">
             <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
               <UserCheck className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
               1. 접수 허용 대상 선택
@@ -193,7 +240,7 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
               >
                 <div>
                   <div className="text-sm font-bold text-gray-900">구환 + 신환 모두 접수 허용 (권장)</div>
-                  <div className="text-xs text-gray-500 mt-0.5">기존 환자 조회 및 처음 방문한 신환 등록 폼 제공</div>
+                  <div className="text-xs text-gray-500 mt-0.5">기존 환자 조회 및 처음 방문한 신환 등록 가능</div>
                 </div>
               </button>
 
@@ -214,128 +261,148 @@ export const MobileSettings: React.FC<MobileSettingsProps> = ({ onClose }) => {
             </div>
           </div>
 
-          {/* 2. CRM 연동 설정 */}
-          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm space-y-3">
-            <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
-              <Database className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
-              2. 원내 CRM / EMR 실시간 연동 시스템 선택
+          <div className="bg-white p-3 rounded-3xl border border-gray-200 shadow-sm space-y-3">
+            <label htmlFor="receipt-user" className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+              <UserCheck className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
+              2. 접수 담당자
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              {CRM_OPTIONS.map((opt) => {
-                const isSelected = settings.crmType === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    onClick={() => setSettings({ ...settings, crmType: opt.value })}
-                    className={`p-3 rounded-2xl border-2 text-center text-xs font-bold transition ${
-                      isSelected
-                        ? 'bg-slate-50 shadow-sm'
-                        : 'border-gray-200 bg-white hover:bg-slate-50 text-gray-700'
-                    }`}
-                    style={{
-                      borderColor: isSelected ? themeConfig.primaryHex : '#e5e7eb',
-                      color: isSelected ? themeConfig.primaryHex : undefined,
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 3. 사전문진 사용 설정 */}
-          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm flex items-center justify-between">
-            <div className="space-y-0.5">
-              <label className="text-xs font-bold text-gray-800 flex items-center gap-1.5">
-                <FileText className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
-                3. 접수 시 사전문진 입력단계 사용
-              </label>
-              <p className="text-[11px] text-gray-500">증상 및 서명 전 사전 체크 작성 단계 활성화</p>
-            </div>
-            <button
-              onClick={() => setSettings({ ...settings, usePreQuestionnaire: !settings.usePreQuestionnaire })}
-              className={`w-12 h-6 rounded-full transition p-1 flex items-center ${
-                settings.usePreQuestionnaire ? 'justify-end' : 'justify-start bg-gray-300'
-              }`}
-              style={{ backgroundColor: settings.usePreQuestionnaire ? themeConfig.primaryHex : undefined }}
+            <select
+              id="receipt-user"
+              disabled={usersLoading || !!usersError}
+              value={settings.receiptUserId}
+              onChange={(e) => setSettings({ ...settings, receiptUserId: e.target.value })}
+              className="w-full p-3 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
             >
-              <span className="w-4 h-4 bg-white rounded-full shadow-md" />
-            </button>
+              <option value="">접수 담당자를 선택해주세요</option>
+              {receiptUsers.map((user) => (
+                <option key={user.id} value={user.id} disabled={user.id.length > 20}>
+                  {user.name} ({user.id}){user.id.length > 20 ? ' — 접수 ID 길이 초과' : ''}
+                </option>
+              ))}
+              {settings.receiptUserId && !receiptUsers.some((user) => user.id === settings.receiptUserId) && (
+                <option value={settings.receiptUserId}>{settings.receiptUserId}</option>
+              )}
+            </select>
+            {usersLoading && <p className="text-xs text-gray-500">담당자 목록을 불러오는 중...</p>}
+            {usersError && <div role="alert" className="text-sm text-red-600">
+              {usersError} <button type="button" onClick={() => setUsersAttempt((value) => value + 1)} className="underline">다시 시도</button>
+            </div>}
+            {!usersLoading && !usersError && receiptUsers.length === 0 && <p className="text-xs text-gray-500">조회된 접수 담당자가 없습니다.</p>}
           </div>
         </div>
       )}
 
       {/* 📄 탭 3: 수납 설정 */}
       {tab === 'RECEIVE' && (
-        <div className="w-full flex-1 space-y-4">
-          <div className="bg-white p-5 rounded-3xl border border-gray-200 shadow-sm space-y-3">
-            <label className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
-              <CreditCard className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
-              1. 모바일 최대 결제 허용 한도 설정
+        <div className="w-full flex-1 space-y-2">
+          <div className="bg-white p-3 rounded-3xl border border-gray-200 shadow-sm space-y-3">
+            <label htmlFor="payment-user" className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+              <UserCheck className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
+              1. 수납 직원
             </label>
-            <p className="text-xs text-gray-500">
-              설정된 금액을 초과하는 고액 미수납 항목은 원내 데스크 수납 안내 팝업을 표시합니다.
-            </p>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
-              {[
-                { label: '50 만원', value: 500000 },
-                { label: '100 만원', value: 1000000 },
-                { label: '200 만원', value: 2000000 },
-                { label: '제한 없음 (0원)', value: 0 },
-              ].map((opt) => {
-                const isSelected = settings.maxPaymentAmount === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    onClick={() => setSettings({ ...settings, maxPaymentAmount: opt.value })}
-                    className={`p-3 rounded-2xl border-2 text-center text-xs font-bold transition ${
-                      isSelected
-                        ? 'bg-slate-50 shadow-sm'
-                        : 'border-gray-200 bg-white hover:bg-slate-50 text-gray-700'
-                    }`}
-                    style={{
-                      borderColor: isSelected ? themeConfig.primaryHex : '#e5e7eb',
-                      color: isSelected ? themeConfig.primaryHex : undefined,
-                    }}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* 수치 직접 입력 */}
-            <div className="pt-2">
-              <label className="text-[11px] font-bold text-gray-500">원하는 금액 직접 입력 (원 단위)</label>
-              <input
-                type="number"
-                value={settings.maxPaymentAmount === 0 ? '' : settings.maxPaymentAmount}
-                onChange={(e) =>
-                  setSettings({ ...settings, maxPaymentAmount: Number(e.target.value) || 0 })
-                }
-                placeholder="예: 300000 (0 입력 시 제한 없음)"
-                className="w-full p-3 mt-1 rounded-xl border border-gray-300 font-mono font-bold text-sm text-gray-900 bg-slate-50"
-              />
-            </div>
+            <select
+              id="payment-user"
+              disabled={usersLoading || !!usersError}
+              value={settings.paymentUserId}
+              onChange={(e) => setSettings({ ...settings, paymentUserId: e.target.value })}
+              className="w-full p-3 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
+            >
+              <option value="">수납 직원를 선택해주세요</option>
+              {receiptUsers.map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.name} ({user.id})
+                </option>
+              ))}
+              {settings.paymentUserId && !receiptUsers.some((user) => user.id === settings.paymentUserId) && (
+                <option value={settings.paymentUserId}>{settings.paymentUserId}</option>
+              )}
+            </select>
+            {usersLoading && <p className="text-xs text-gray-500">담당자 목록을 불러오는 중...</p>}
+            {usersError && <div role="alert" className="text-sm text-red-600">
+              {usersError} <button type="button" onClick={() => setUsersAttempt((value) => value + 1)} className="underline">다시 시도</button>
+            </div>}
+            {!usersLoading && !usersError && receiptUsers.length === 0 && <p className="text-xs text-gray-500">조회된 수납 직원가 없습니다.</p>}
           </div>
         </div>
       )}
 
+        {tab === 'OPTION' && (
+            <div className="w-full flex-1 space-y-2">
+              <div className="bg-white p-3 rounded-3xl border border-gray-200 shadow-sm space-y-3">
+                <label htmlFor="payment-user" className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
+                  영수증 출력
+                </label>
+                <select
+                    id="option-print"
+                    disabled={usersLoading || !!usersError}
+                    value={settings.paymentUserId}
+                    onChange={(e) => setSettings({ ...settings, paymentUserId: e.target.value })}
+                    className="w-full p-3 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
+                >
+                  <option value="">수납 직원를 선택해주세요</option>
+                  {receiptUsers.map((user) => (
+                      <option key={user.id} value={user.id}>
+                        {user.name} ({user.id})
+                      </option>
+                  ))}
+                  {settings.paymentUserId && !receiptUsers.some((user) => user.id === settings.paymentUserId) && (
+                      <option value={settings.paymentUserId}>{settings.paymentUserId}</option>
+                  )}
+                </select>
+                {usersLoading && <p className="text-xs text-gray-500">담당자 목록을 불러오는 중...</p>}
+                {usersError && <div role="alert" className="text-sm text-red-600">
+                  {usersError} <button type="button" onClick={() => setUsersAttempt((value) => value + 1)} className="underline">다시 시도</button>
+                </div>}
+                {!usersLoading && !usersError && receiptUsers.length === 0 && <p className="text-xs text-gray-500">조회된 수납 직원가 없습니다.</p>}
+              </div>
+              <div className="bg-white p-3 rounded-3xl border border-gray-200 shadow-sm space-y-3">
+                <label htmlFor="receipt-user" className="text-xs font-bold text-gray-700 flex items-center gap-1.5">
+                  <UserCheck className="w-4 h-4" style={{ color: themeConfig.primaryHex }} />
+                  세부내역서 출력
+                </label>
+                <select
+                    id="option-kind"
+                    disabled={usersLoading || !!usersError}
+                    value={settings.receiptUserId}
+                    onChange={(e) => setSettings({ ...settings, receiptUserId: e.target.value })}
+                    className="w-full p-3 rounded-xl border border-gray-300 bg-white text-sm text-gray-900"
+                >
+                  <option value="">접수 담당자를 선택해주세요</option>
+                  {receiptUsers.map((user) => (
+                      <option key={user.id} value={user.id} disabled={user.id.length > 20}>
+                        {user.name} ({user.id}){user.id.length > 20 ? ' — 접수 ID 길이 초과' : ''}
+                      </option>
+                  ))}
+                  {settings.receiptUserId && !receiptUsers.some((user) => user.id === settings.receiptUserId) && (
+                      <option value={settings.receiptUserId}>{settings.receiptUserId}</option>
+                  )}
+                </select>
+                {usersLoading && <p className="text-xs text-gray-500">담당자 목록을 불러오는 중...</p>}
+                {usersError && <div role="alert" className="text-sm text-red-600">
+                  {usersError} <button type="button" onClick={() => setUsersAttempt((value) => value + 1)} className="underline">다시 시도</button>
+                </div>}
+                {!usersLoading && !usersError && receiptUsers.length === 0 && <p className="text-xs text-gray-500">조회된 접수 담당자가 없습니다.</p>}
+              </div>
+            </div>
+        )}
+
+      </fieldset>
       {/* 💾 하단 저장 버튼 */}
-      <footer className="w-full pt-4 border-t border-gray-200 bg-slate-50 mt-4">
+      <footer className="w-full pt-2 border-t border-gray-200 bg-slate-50 mt-2">
+        {error && <p role="alert" className="text-red-600 mb-3">{error}</p>}
         {savedSuccess ? (
-          <div className="w-full py-4 bg-emerald-600 text-white font-bold text-base rounded-2xl shadow-lg flex items-center justify-center gap-2 animate-bounce">
+          <div className="w-full py-2.5 bg-emerald-600 text-white font-bold text-base rounded-2xl shadow-lg flex items-center justify-center gap-2 animate-bounce">
             <CheckCircle2 className="w-5 h-5" /> 설정이 정상적으로 저장되었습니다!
           </div>
         ) : (
           <button
             onClick={handleSave}
-            className="w-full py-4 text-white font-bold text-base rounded-2xl shadow-lg transition active:scale-98 flex items-center justify-center gap-2"
+            disabled={loading || saving}
+            className="w-full py-2.5 text-white font-bold text-base rounded-2xl shadow-lg transition active:scale-98 flex items-center justify-center gap-2"
             style={{ backgroundColor: themeConfig.primaryHex }}
           >
-            <Save className="w-5 h-5" /> 설정 저장 완료
+            <Save className="w-5 h-5" /> {loading ? '설정 불러오는 중...' : saving ? '저장 중...' : '설정 저장'}
           </button>
         )}
       </footer>

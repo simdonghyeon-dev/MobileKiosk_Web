@@ -17,22 +17,21 @@ class PatientRepositoryTest {
     private PatientRepository patientRepository;
 
     @Test
-    @DisplayName("주민번호 앞자리로 환자 검색 테스트")
-    void testSearchByJuminNoPrefix() {
-        PatientEntity patient = PatientEntity.builder()
-                .chartNo("10001")
-                .name("강두팔")
-                .juminNo("870429-1234567")
-                .hpNo("010-1234-1111")
-                .birthDate("1987-04-29")
-                .address("수원시")
-                .isNew(false)
-                .recentDept("내과")
-                .build();
-        patientRepository.save(patient);
-
-        List<PatientEntity> result = patientRepository.searchByJuminNoPrefix("870429");
-        assertThat(result).hasSize(1);
-        assertThat(result.get(0).getName()).isEqualTo("강두팔");
+    void phoneSearchPreservesMultipleRowsAndCompositeKeys() {
+        for (String hospital : List.of("01", "02")) {
+            patientRepository.saveAndFlush(PatientEntity.builder()
+                    .hospitalCode(hospital).chartNo("10001").name("Test")
+                    .juminNo("900101").encryptedJuminBack("")
+                    .hpNo("010-1234-5678").birthDate("19900101")
+                    .address("Main").addressDetail("Detail").build());
+        }
+        var results = patientRepository.searchByHpNo("01012345678");
+        assertThat(results).hasSize(2);
+        assertThat(patientRepository.searchByHpNo("5678")).isEmpty();
+        assertThat(patientRepository.searchByHpNo("01000000000")).isEmpty();
+        assertThat(patientRepository.searchByHpNo("' OR 1=1 --")).isEmpty();
+        assertThat(results).extracting(PatientEntity::getHospitalCode).containsExactlyInAnyOrder("01", "02");
+        assertThat(results.get(0).toDto().getAddress()).isEqualTo("Main Detail");
+        assertThat(patientRepository.findByChartNo("10001")).hasSize(2);
     }
 }

@@ -1,13 +1,6 @@
+import { API_BASE } from './api';
+
 export type ThemeColor = 'orange' | 'green' | 'blue' | 'purple';
-
-export type CrmType = 'NONE' | 'SOFTCRM' | 'DR_CRM' | 'MD_OFFICE';
-
-export const CRM_OPTIONS: { label: string; value: CrmType }[] = [
-  { label: '사용안함', value: 'NONE' },
-  { label: 'SOFTCRM', value: 'SOFTCRM' },
-  { label: 'DR CRM', value: 'DR_CRM' },
-  { label: 'MD OFFICE', value: 'MD_OFFICE' },
-];
 
 export interface KioskSettings {
   // 메인 화면 설정
@@ -16,64 +9,76 @@ export interface KioskSettings {
 
   // 접수 설정
   patientType: 'ALL' | 'EXISTING_ONLY'; // 구환+신환 vs 구환만
-  crmType: CrmType;
-  usePreQuestionnaire: boolean;
+  receiptUserId: string;
 
   // 수납 설정
-  maxPaymentAmount: number; // 0 = 제한 없음, 단위(원)
+  paymentUserId: string;
 }
 
-const SETTINGS_KEY = 'MD_KIOSK_SETTINGS_V1';
 
 export const DEFAULT_SETTINGS: KioskSettings = {
   hospitalName: '엠디병원 모바일 키오스크',
   themeColor: 'orange',
   patientType: 'ALL',
-  crmType: 'SOFTCRM',
-  usePreQuestionnaire: true,
-  maxPaymentAmount: 1000000, // 기본 100만원
+  receiptUserId: '',
+  paymentUserId: '',
 };
 
-export const getSettings = (): KioskSettings => {
-  try {
-    const saved = localStorage.getItem(SETTINGS_KEY);
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      // 기존 useCrm (boolean) 호환 처리
-      if (!parsed.crmType && parsed.useCrm !== undefined) {
-        parsed.crmType = parsed.useCrm ? 'SOFTCRM' : 'NONE';
-      }
-      return { ...DEFAULT_SETTINGS, ...parsed };
-    }
-  } catch (e) {
-    console.error('설정 로드 실패:', e);
-  }
-  return DEFAULT_SETTINGS;
+let currentSettings: KioskSettings = { ...DEFAULT_SETTINGS };
+const listeners = new Set<() => void>();
+let timer: ReturnType<typeof setInterval> | undefined;
+let generation = 0;
+
+export const getSettings = (): KioskSettings => ({ ...currentSettings });
+
+const applySettings = (settings: KioskSettings) => {
+  if (JSON.stringify(currentSettings) === JSON.stringify(settings)) return;
+  currentSettings = { ...settings };
+  listeners.forEach((callback) => callback());
 };
 
-export const saveSettings = (newSettings: KioskSettings): void => {
-  try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(newSettings));
-    window.dispatchEvent(new Event('kiosk-settings-changed'));
-  } catch (e) {
-    console.error('설정 저장 실패:', e);
-  }
+export const refreshSettings = async (): Promise<KioskSettings> => {
+  const requestGeneration = ++generation;
+  const response = await fetch(`${API_BASE}/settings`, {
+    cache: 'no-store', signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('서버 설정을 불러오지 못했습니다.');
+  const settings: KioskSettings = await response.json();
+  if (requestGeneration === generation) applySettings(settings);
+  return getSettings();
 };
+
+export const saveSettings = async (settings: KioskSettings): Promise<void> => {
+  ++generation;
+  const response = await fetch(`${API_BASE}/settings`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(settings),
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error('설정을 저장하지 못했습니다. 입력 값과 서버 연결을 확인해 주세요.');
+  const saved: KioskSettings = await response.json();
+  ++generation;
+  applySettings(saved);
+};
+
+const syncSettings = () => { void refreshSettings().catch(console.error); };
 
 export const subscribeSettingsChange = (callback: () => void): (() => void) => {
-  const handleCustomEvent = () => callback();
-  const handleStorageEvent = (e: StorageEvent) => {
-    if (e.key === SETTINGS_KEY || e.key === null) {
-      callback();
-    }
-  };
-
-  window.addEventListener('kiosk-settings-changed', handleCustomEvent);
-  window.addEventListener('storage', handleStorageEvent);
-
+  listeners.add(callback);
+  if (listeners.size === 1) {
+    syncSettings();
+    timer = setInterval(syncSettings, 5000);
+    window.addEventListener('focus', syncSettings);
+    window.addEventListener('online', syncSettings);
+  }
   return () => {
-    window.removeEventListener('kiosk-settings-changed', handleCustomEvent);
-    window.removeEventListener('storage', handleStorageEvent);
+    listeners.delete(callback);
+    if (listeners.size === 0) {
+      clearInterval(timer);
+      window.removeEventListener('focus', syncSettings);
+      window.removeEventListener('online', syncSettings);
+    }
   };
 };
 

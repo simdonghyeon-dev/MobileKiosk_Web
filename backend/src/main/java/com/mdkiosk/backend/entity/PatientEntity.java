@@ -5,13 +5,17 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.IdClass;
+import jakarta.persistence.Transient;
+import org.hibernate.annotations.Nationalized;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "PATIENT")
+@Table(name = "PMCPTNT")
+@IdClass(PatientId.class)
 @Data
 @Builder
 @NoArgsConstructor
@@ -19,28 +23,41 @@ import lombok.NoArgsConstructor;
 public class PatientEntity {
 
     @Id
-    @Column(name = "CHART_NO", length = 50)
+    @Column(name = "HOSPCODE", length = 2, nullable = false)
+    private String hospitalCode;
+
+    @Id
+    @Column(name = "PTNTIDNO", length = 13, nullable = false)
     private String chartNo;
 
-    @Column(name = "NAME", nullable = false, length = 100)
+    @Column(name = "PTNTNAME", nullable = false, length = 50)
     private String name;
 
-    @Column(name = "JUMIN_NO", length = 20)
+    @Column(name = "PTNTRRNF", length = 6, nullable = false)
+    // PTNTRRNF contains only the six-digit front portion, not the full number.
     private String juminNo;
 
-    @Column(name = "HP_NO", length = 20)
+    @Nationalized
+    @Column(name = "PTNTRRNS", columnDefinition = "nvarchar(max)", nullable = false)
+    @lombok.ToString.Exclude
+    private String encryptedJuminBack;
+
+    @Column(name = "PTNTMOBL", length = 15, nullable = false)
     private String hpNo;
 
-    @Column(name = "BIRTH_DATE", length = 10)
+    @Column(name = "PTNTBITH", length = 8, nullable = false)
     private String birthDate;
 
-    @Column(name = "ADDRESS", length = 255)
+    @Column(name = "PTNTADDR1", length = 100, nullable = false)
     private String address;
 
-    @Column(name = "IS_NEW")
+    @Column(name = "PTNTADDR2", length = 100, nullable = false)
+    private String addressDetail;
+
+    @Transient
     private Boolean isNew;
 
-    @Column(name = "RECENT_DEPT", length = 100)
+    @Transient
     private String recentDept;
 
     public Patient toDto() {
@@ -50,22 +67,12 @@ public class PatientEntity {
                 .juminNo(this.juminNo)
                 .hpNo(this.hpNo)
                 .birthDate(this.birthDate)
-                .address(this.address)
+                .address(java.util.stream.Stream.of(this.address, this.addressDetail)
+                        .filter(value -> value != null && !value.isBlank())
+                        .collect(java.util.stream.Collectors.joining(" ")))
                 .isNew(Boolean.TRUE.equals(this.isNew))
                 .recentDept(this.recentDept)
                 .build();
     }
 
-    public static PatientEntity fromDto(Patient dto) {
-        return PatientEntity.builder()
-                .chartNo(dto.getChartNo())
-                .name(dto.getName())
-                .juminNo(dto.getJuminNo())
-                .hpNo(dto.getHpNo())
-                .birthDate(dto.getBirthDate())
-                .address(dto.getAddress())
-                .isNew(dto.isNew())
-                .recentDept(dto.getRecentDept())
-                .build();
-    }
 }

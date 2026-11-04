@@ -35,6 +35,7 @@ export interface ReceiptRequest {
 }
 
 export interface ReceiptResult {
+  persisted?: boolean;
   success: boolean;
   message: string;
   receiptNo: string;

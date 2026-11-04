@@ -3,6 +3,7 @@ package com.mdkiosk.backend.service;
 import com.mdkiosk.backend.dto.*;
 import com.mdkiosk.backend.entity.PatientEntity;
 import com.mdkiosk.backend.repository.PatientRepository;
+import com.mdkiosk.backend.repository.KioskReceiptRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -20,44 +21,34 @@ import java.util.stream.Collectors;
 public class KioskBizService {
 
     private final PatientRepository patientRepository;
+    private final KioskReceiptRepository kioskReceiptRepository;
     private final Random random = new Random();
+
+    public PatientDuplicateResult checkPatientDuplicate(String juminNo, String hpNo) {
+        String jumin = juminNo == null ? "" : juminNo.replaceAll("[-\\s]", "");
+        String phone = hpNo == null ? "" : hpNo.replaceAll("[-\\s]", "");
+        if (!jumin.matches("[0-9]{13}") || !phone.matches("[0-9]{11}")) {
+            throw new IllegalArgumentException("주민등록번호 13자리와 전화번호 11자리를 정확히 입력해주세요.");
+        }
+        // Let DB failures propagate: a failed lookup must never mean 'no duplicate'.
+        return new PatientDuplicateResult(
+                !patientRepository.searchByJuminNo(jumin).isEmpty(),
+                !patientRepository.searchByHpNo(phone).isEmpty());
+    }
 
     public List<Patient> searchPatients(PatientSearchRequest req) {
         String val = req.getSearchValue() != null ? req.getSearchValue().replace("-", "") : "";
 
-        try {
-            List<PatientEntity> dbResults = List.of();
-            if ("JUMIN".equals(req.getSearchType())) {
-                dbResults = patientRepository.searchByJuminNoPrefix(val);
-            } else if ("HP".equals(req.getSearchType())) {
-                dbResults = patientRepository.searchByHpNo(val, val);
-            }
-
-            if (dbResults != null && !dbResults.isEmpty()) {
-                return dbResults.stream()
-                        .map(PatientEntity::toDto)
-                        .collect(Collectors.toList());
-            }
-        } catch (Exception e) {
-            log.error("MSSQL 환자 조회 오류: {}", e.getMessage(), e);
+        List<PatientEntity> dbResults;
+        if ("JUMIN".equals(req.getSearchType())) {
+            dbResults = patientRepository.searchByJuminNo(val);
+        } else if ("HP".equals(req.getSearchType())) {
+            dbResults = patientRepository.searchByHpNo(val);
+        } else {
+            throw new IllegalArgumentException("지원하지 않는 환자 조회 방식입니다.");
         }
-
-        // DB에 결과가 없는 경우, 신규 환자 정보 생성이 필요한 조건이면 신규 환자 객체 리턴
-        if (req.getName() != null && !req.getName().trim().isEmpty()) {
-            Patient newP = Patient.builder()
-                    .chartNo("NEW" + (1000 + random.nextInt(9000)))
-                    .name(req.getName())
-                    .juminNo(req.getSearchValue())
-                    .birthDate("2000-01-01")
-                    .hpNo("HP".equals(req.getSearchType()) ? req.getSearchValue() : "010-0000-0000")
-                    .address("주소 정보 없음")
-                    .isNew(true)
-                    .recentDept("신규접수")
-                    .build();
-            return List.of(newP);
-        }
-
-        return List.of();
+        // Database failures propagate to the API; only a successful empty query means no patient.
+        return dbResults.stream().map(PatientEntity::toDto).collect(Collectors.toList());
     }
 
     public Patient searchPatient(PatientSearchRequest req) {
@@ -66,24 +57,43 @@ public class KioskBizService {
     }
 
     public ReceiptResult saveReceipt(ReceiptRequest req) {
-        String waitingNo = String.valueOf(10 + random.nextInt(90));
-        String receiptNo = "RCP" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
+        if (req.getChartNo() == null || req.getChartNo().isBlank() || req.getChartNo().length() > 13) {
+            return receiptResult(false, "유효한 차트번호가 필요합니다.");
+        }
+        try {
+            var patients = patientRepository.findByChartNo(req.getChartNo());
+            if (patients.size() != 1) {
+                return receiptResult(false, "환자 차트가 없거나 중복됩니다. 신환은 먼저 원무에서 환자 등록을 진행해 주세요.");
+            }
+            String name = patients.get(0).getName();
+            String memo = req.getSymptom() == null ? "" : req.getSymptom();
+            if (name == null || name.length() > 30 || memo.length() > 500) {
+                return receiptResult(false, "환자명 또는 메모가 접수 프로시저의 허용 길이를 초과합니다.");
+            }
+            int result = kioskReceiptRepository.save(req.getChartNo(), name, memo);
+            return switch (result) {
+                case 1 -> receiptResult(true, name + " 님의 접수가 정상적으로 완료되었습니다.");
+                case 100 -> receiptResult(false, "오늘 이미 접수된 환자입니다. 원무에 확인해 주세요.");
+                default -> receiptResult(false, "접수를 저장하지 못했습니다. 원무에 확인해 주세요.");
+            };
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.error("접수 DB 처리 실패: {}", e.getClass().getSimpleName());
+            return receiptResult(false, "접수 결과를 확인하지 못했습니다. 재시도 전에 원무에 접수 여부를 확인해 주세요.");
+        }
+    }
 
-        return ReceiptResult.builder()
-                .success(true)
-                .message(req.getName() + " 님의 " + req.getDeptName() + " 접수가 정상적으로 완료되었습니다.")
-                .receiptNo(receiptNo)
-                .waitingNum(waitingNo)
-                .receiptTime(LocalDateTime.now())
-                .build();
+    private ReceiptResult receiptResult(boolean success, String message) {
+        return ReceiptResult.builder().success(success).message(message)
+                .receiptNo("").waitingNum("").receiptTime(LocalDateTime.now()).build();
     }
 
     public UnpaidItem getUnpaidItem(String chartNo) {
         Patient found = null;
         try {
-            found = patientRepository.findById(chartNo)
-                    .map(PatientEntity::toDto)
-                    .orElse(null);
+            List<PatientEntity> matches = patientRepository.findByChartNo(chartNo);
+            // Chart numbers can repeat across hospitals; never select an arbitrary patient.
+            if (matches.size() != 1) return null;
+            found = matches.get(0).toDto();
         } catch (Exception e) {
             log.error("MSSQL 차트번호 조회 오류: {}", e.getMessage(), e);
         }

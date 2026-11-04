@@ -128,6 +128,21 @@ export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }
         </div>
 
         <div className="text-xs text-slate-500 border-t border-slate-700 pt-4 w-full">
+          {import.meta.env.DEV && mobileUrl && !loading && (
+              <div className="w-full border-t border-slate-700 pt-4">
+                <p className="mb-2 text-sm text-slate-400">
+                  개발용 모바일 접수 화면
+                </p>
+                <a
+                    href={mobileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="block break-all text-sm text-sky-400 underline hover:text-sky-300"
+                >
+                  {mobileUrl}
+                </a>
+              </div>
+          )}
           * 세션 토큰: <code className="text-slate-400 font-mono">{session?.token || '발급중...'}</code>
         </div>
       </div>

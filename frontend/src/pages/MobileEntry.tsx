@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { api } from '../services/api';
 import { getSettings, subscribeSettingsChange, THEME_CONFIGS, type KioskSettings } from '../services/settings';
 import { ClipboardCheck, CreditCard, ShieldCheck, AlertTriangle, Settings } from 'lucide-react';
@@ -9,6 +9,7 @@ interface MobileEntryProps {
 }
 
 export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSettings }) => {
+  const entryRequest = useRef<ReturnType<typeof api.openMobileSession> | null>(null);
   const [token, setToken] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
   const [isValid, setIsValid] = useState<boolean>(true);
@@ -24,36 +25,50 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
   const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
 
   useEffect(() => {
+    let active = true;
     const params = new URLSearchParams(window.location.search);
-    const tok = params.get('token') || 'DEMO_SESSION_TOKEN';
-    setToken(tok);
-
-    if (tok === 'DEMO_SESSION_TOKEN') {
-      setIsValid(true);
+    const qrToken = params.get('qrToken');
+    const tok = params.get('token');
+    if (!qrToken && !tok) {
+      setIsValid(false);
+      setErrorMessage('태블릿의 QR 코드를 스캔해 주세요.');
       setLoading(false);
       return;
     }
 
-    api.validateSession(tok)
-      .then((res) => {
-        setLoading(false);
-        if (res && res.success) {
-          setIsValid(true);
-        } else {
-          setIsValid(false);
-          setErrorMessage(res?.message || '만료되거나 유효하지 않은 QR 세션입니다. 키오스크에서 QR 코드를 다시 스캔해 주세요.');
-        }
-      })
-      .catch(() => {
-        setLoading(false);
+    // Reuse the request across React StrictMode effect replays.
+    if (!entryRequest.current) {
+      entryRequest.current = qrToken
+        ? api.openMobileSession(qrToken)
+        : api.continueMobileSession(tok!);
+    }
+    entryRequest.current.then((res) => {
+      if (!active) return;
+      setLoading(false);
+      if (res.success && res.data) {
+        setToken(res.data.token);
+        setIsValid(true);
+        // Reload/back navigation keeps this phone's session, not the public QR.
+        const url = new URL(window.location.href);
+        url.searchParams.delete('qrToken');
+        url.searchParams.set('token', res.data.token);
+        window.history.replaceState(null, '', url);
+      } else {
         setIsValid(false);
-        setErrorMessage('세션 검증 중 오류가 발생했습니다.');
-      });
+        setErrorMessage(res.message || '세션이 만료되었습니다. QR 코드를 다시 스캔해 주세요.');
+      }
+    }).catch(() => {
+      if (!active) return;
+      setLoading(false);
+      setIsValid(false);
+      setErrorMessage('세션 연결에 실패했습니다. 네트워크를 확인하고 다시 접속해 주세요.');
+    });
+    return () => { active = false; };
   }, []);
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6">
+      <div className="mobile-screen bg-slate-50 flex flex-col items-center justify-center p-6">
         <div
           className="w-12 h-12 border-4 border-t-transparent rounded-full animate-spin"
           style={{ borderColor: themeConfig.primaryHex, borderTopColor: 'transparent' }}
@@ -67,12 +82,12 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
 
   if (!isValid) {
     return (
-      <div className="min-h-screen bg-red-50 flex flex-col items-center justify-center p-6 text-center max-w-md mx-auto shadow-xl border-x border-gray-200">
+      <div className="mobile-screen bg-red-50 flex flex-col items-center justify-center p-3 text-center max-w-md mx-auto shadow-xl border-x border-gray-200">
         <div className="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mb-4 animate-bounce">
           <AlertTriangle className="w-8 h-8" />
         </div>
         <h2 className="text-xl font-bold text-red-900 mb-2">QR 세션이 만료되었습니다</h2>
-        <p className="text-sm text-red-700 mb-6">{errorMessage}</p>
+        <p className="text-sm text-red-700 mb-3">{errorMessage}</p>
         <div className="bg-white p-4 rounded-2xl border border-red-200 text-xs text-gray-600 w-full text-left space-y-2 shadow-sm">
           <p className="font-semibold text-gray-800">💡 왜 세션이 만료되었나요?</p>
           <ul className="list-disc pl-4 space-y-1 text-gray-600">
@@ -85,9 +100,9 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200 font-sans">
+    <div className="mobile-screen bg-slate-50 flex flex-col items-center justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200 font-sans">
       <header
-        className="w-full text-center py-6 text-white rounded-3xl shadow-lg px-4 mb-4 relative"
+        className="w-full text-center py-3 text-white rounded-3xl shadow-lg px-4 mb-4 relative"
         style={{ backgroundColor: themeConfig.primaryHex }}
       >
         {onOpenSettings && (
@@ -110,10 +125,10 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
         <p className="text-white/80 text-xs mt-1">대기표 없이 스마트폰으로 빠르게 접수 및 수납하세요</p>
       </header>
 
-      <main className="w-full flex-1 flex flex-col justify-center space-y-4 my-2">
+      <main className="mobile-step w-full flex-1 flex flex-col justify-center">
         <button
           onClick={() => onSelectMenu('RECEIPT', token)}
-          className="w-full bg-white hover:bg-slate-50 active:scale-95 border-2 rounded-3xl p-6 shadow-md flex items-center gap-5 transition group text-left"
+          className="w-full bg-white hover:bg-slate-50 active:scale-95 border-2 rounded-3xl p-3 shadow-md flex items-center gap-3 transition group text-left"
           style={{ borderColor: themeConfig.primaryHex }}
         >
           <div
@@ -126,10 +141,8 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
             <ClipboardCheck className="w-8 h-8" />
           </div>
           <div>
-            <h2
-              className="text-xl font-bold text-gray-900 transition"
-              style={{ color: undefined }}
-            >
+            <h2 className="text-xl font-bold text-gray-900 transition"
+                style={{ color: undefined }}>
               진료 접수하기
             </h2>
             <p className="text-sm text-gray-500 mt-0.5">
@@ -140,32 +153,26 @@ export const MobileEntry: React.FC<MobileEntryProps> = ({ onSelectMenu, onOpenSe
           </div>
         </button>
 
-        <button
-          onClick={() => onSelectMenu('RECEIVE', token)}
-          className="w-full bg-white hover:bg-slate-50 active:scale-95 border-2 rounded-3xl p-6 shadow-md flex items-center gap-5 transition group text-left"
-          style={{ borderColor: themeConfig.primaryHex }}
-        >
-          <div
-            className="w-16 h-16 rounded-2xl flex items-center justify-center transition shrink-0"
-            style={{
-              backgroundColor: themeConfig.bgHex,
-              color: themeConfig.primaryHex,
-            }}
-          >
+        <button onClick={() => onSelectMenu('RECEIVE', token)}
+                className="w-full bg-white hover:bg-slate-50 active:scale-95 border-2 rounded-3xl p-3 shadow-md flex items-center gap-3 transition group text-left"
+                style={{ borderColor: themeConfig.primaryHex }}>
+          <div className="w-16 h-16 rounded-2xl flex items-center justify-center transition shrink-0"
+               style={{
+                backgroundColor: themeConfig.bgHex,
+                color: themeConfig.primaryHex,
+              }}>
             <CreditCard className="w-8 h-8" />
           </div>
           <div>
             <h2 className="text-xl font-bold text-gray-900 transition">진료비 수납하기</h2>
             <p className="text-sm text-gray-500 mt-0.5">
-              {settings.maxPaymentAmount > 0
-                ? `미수납 내역 조회 및 결제 (최대 ${ (settings.maxPaymentAmount / 10000).toLocaleString() }만원)`
-                : '미수납 내역 조회, 자격조회, 카드/간편결제'}
+              미수납 내역 조회, 자격조회, 카드/간편결제
             </p>
           </div>
         </button>
       </main>
 
-      <footer className="w-full text-center py-4 border-t border-gray-200 text-xs text-gray-400">
+      <footer className="w-full text-center py-2.5 border-t border-gray-200 text-xs text-gray-400">
         <p>MD-KIOSK MOBILE VER 2.0 | 병원 EMR 시스템 실시간 연동</p>
       </footer>
     </div>

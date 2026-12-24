@@ -57,7 +57,7 @@ export function PostcodeSearch({ onSelect, onClose }: {
 }) {
   const container = useRef<HTMLDivElement>(null);
   const selectRef = useRef(onSelect);
-  selectRef.current = onSelect;
+  useEffect(() => { selectRef.current = onSelect; }, [onSelect]);
   const [errorStage, setErrorStage] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');

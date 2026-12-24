@@ -8,6 +8,24 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 class ReceiptUserRepositoryTest {
+    @Test void visitDateProcedureBindsHospitalAndChartAndReadsReceiptDate() throws Exception {
+        var source = mock(DataSource.class);
+        var connection = mock(Connection.class);
+        var call = mock(CallableStatement.class);
+        var rows = mock(ResultSet.class);
+        when(source.getConnection()).thenReturn(connection);
+        when(connection.prepareCall("{call dbo.sp_Select_PAOSUNAB_Receipt(?,?)}")).thenReturn(call);
+        when(call.executeQuery()).thenReturn(rows);
+        when(rows.next()).thenReturn(true, false);
+        when(rows.getString("수납일자")).thenReturn("2026-10-19");
+        var repository = new KioskReceiptRepository(new JdbcTemplate(source), "", mock(com.mdkiosk.backend.service.KioskSettingsService.class));
+        assertEquals(java.util.List.of("2026-10-19"), repository.findVisitDates("10001"));
+        verify(call).setString(1, "A1");
+        verify(call).setString(2, "10001");
+        verify(rows).close();
+        verify(call).close();
+    }
+
     @Test void mapsProcedureAliasesAndPreservesOrderAndConnectionIsolation() throws Exception {
         var source = mock(DataSource.class);
         var connection = mock(Connection.class);

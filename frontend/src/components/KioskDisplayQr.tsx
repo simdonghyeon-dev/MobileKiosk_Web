@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { api } from '../services/api';
-import { getSettings, subscribeSettingsChange, THEME_CONFIGS, type KioskSettings } from '../services/settings';
-import type { QrSession } from '../types';
+import { useKioskSettings, THEME_CONFIGS } from '../services/settings';
+import type { QrSession } from '../services/api';
 import { RefreshCw, Smartphone, Monitor, Settings } from 'lucide-react';
 
 interface KioskDisplayQrProps {
@@ -12,46 +12,54 @@ interface KioskDisplayQrProps {
 export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }) => {
   const [session, setSession] = useState<QrSession | null>(null);
   const [mobileUrl, setMobileUrl] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(false);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState('');
   const [timeLeft, setTimeLeft] = useState<number>(300);
-  const [settings, setSettings] = useState<KioskSettings>(getSettings());
-
-  useEffect(() => {
-    return subscribeSettingsChange(() => {
-      setSettings(getSettings());
-    });
-  }, []);
+  const settings = useKioskSettings();
 
   const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
 
-  const fetchSession = async () => {
+  const [requestVersion, setRequestVersion] = useState(0);
+  const fetchSession = useCallback(() => {
     setLoading(true);
-    try {
-      const res = await api.createQrSession('KIOSK-MAIN-01');
-      if (res.success) {
+    setError('');
+    setSession(null);
+    setMobileUrl('');
+    setRequestVersion(value => value + 1);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    api.createQrSession('KIOSK-MAIN-01').then(res => {
+      if (active && res.success) {
         setSession(res.data);
         setMobileUrl(res.mobileUrl);
         setTimeLeft(300);
       }
-    } catch (e) {
-      console.error(e);
-    } finally {
-      setLoading(false);
-    }
-  };
+    }).catch(() => {
+      if (active) setError('QR 코드를 발급하지 못했습니다. 서버 연결을 확인한 후 QR 재발급을 눌러주세요.');
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [requestVersion]);
 
   useEffect(() => {
-    fetchSession();
-  }, []);
+    if (loading || error || !session) return;
+    const timer = setTimeout(() => {
+      if (timeLeft <= 1) fetchSession();
+      else setTimeLeft(timeLeft - 1);
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [timeLeft, loading, error, session, fetchSession]);
 
   useEffect(() => {
-    if (timeLeft <= 0) {
+    if (loading || !error) return;
+    const retryTimer = window.setTimeout(() => {
       fetchSession();
-      return;
-    }
-    const timer = setInterval(() => setTimeLeft((t) => t - 1), 1000);
-    return () => clearInterval(timer);
-  }, [timeLeft]);
+    }, 15000);
+    return () => window.clearTimeout(retryTimer);
+  }, [loading, error, fetchSession]);
 
   const formatTime = (seconds: number) => {
     const m = Math.floor(seconds / 60);
@@ -61,7 +69,6 @@ export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }
 
   return (
     <div className="min-h-screen bg-slate-900 text-white flex flex-col items-center justify-center p-6 relative">
-      {/* ⚙️ 우측 상단 환경설정 버튼 */}
       {onOpenSettings && (
         <button
           onClick={onOpenSettings}
@@ -107,7 +114,12 @@ export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }
                 모바일 화면 바로가기 URL 생성됨
               </div>
             </>
-          ) : null}
+          ) : (
+            <div role="alert" className="w-64 space-y-2">
+              <p className="text-red-600">{error}</p>
+              <p className="text-xs text-slate-500">15초 후 자동으로 다시 시도합니다.</p>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center justify-between w-full px-4 text-sm text-slate-300">
@@ -119,7 +131,7 @@ export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }
           <button
             onClick={fetchSession}
             disabled={loading}
-            className="flex items-center gap-1.5 font-semibold px-4 py-2 rounded-xl transition shadow-md text-white"
+            className="flex items-center gap-1.5 font-semibold px-4 py-2 rounded-xl transition shadow-md text-white disabled:opacity-50"
             style={{ backgroundColor: themeConfig.primaryHex }}
           >
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -143,11 +155,9 @@ export const KioskDisplayQr: React.FC<KioskDisplayQrProps> = ({ onOpenSettings }
                 </a>
               </div>
           )}
-          * 세션 토큰: <code className="text-slate-400 font-mono">{session?.token || '발급중...'}</code>
+          * 세션 토큰: <code className="text-slate-400 font-mono">{session?.token || (loading ? '발급중...' : '발급 실패')}</code>
         </div>
       </div>
     </div>
   );
 };
-
-export default KioskDisplayQr;

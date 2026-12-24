@@ -1,0 +1,15 @@
+{
+  "Agent": {
+    "ServerBaseUrl": "http://localhost:5000",
+    "AgentKey": "dev-agent-key",
+    "HeartbeatIntervalSeconds": 25,
+    "ReconnectMinSeconds": 3,
+    "ReconnectMaxSeconds": 30
+  },
+  "Iplus": {
+    "UseMock": false,
+    "HospCode": "A1",
+    "ReceiptUserId": "KIOSK",
+    "WaitingCacheSeconds": 3
+  }
+}

@@ -26,3 +26,9 @@ build/
 # Temp files
 *.zip
 temp_spring/
+
+# Local secrets
+**/appsettings.Local.json
+
+# Runtime hospital settings
+**/data/hospital-settings/

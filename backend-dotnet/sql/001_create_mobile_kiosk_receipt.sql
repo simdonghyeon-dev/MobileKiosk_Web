@@ -1,0 +1,80 @@
+-- ============================================================================
+-- [DEPRECATED] Superseded by dbo.UNTACT (see 002_untact_schema_reference.sql).
+-- MobileKiosk.Agent now reads/writes dbo.UNTACT instead of dbo.MOBILE_KIOSK_RECEIPT.
+-- ============================================================================
+-- MobileKiosk Agent (iplus MSSQL) - dbo.MOBILE_KIOSK_RECEIPT DDL
+-- Target DB: iplus (SQL Server)
+-- ============================================================================
+
+IF OBJECT_ID(N'dbo.MOBILE_KIOSK_RECEIPT', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.MOBILE_KIOSK_RECEIPT
+    (
+        RCPT_ID     BIGINT         IDENTITY(1, 1) NOT NULL,
+        HOSPCODE    VARCHAR(2)     NOT NULL,
+        RCPT_DATE   CHAR(8)        NOT NULL, -- yyyyMMdd (KST)
+        WAIT_NO     INT            NOT NULL,
+        PTNTIDNO    VARCHAR(13)    NOT NULL,
+        PTNTNAME    NVARCHAR(50)   NOT NULL,
+        MOBL_NO     VARCHAR(15)    NOT NULL, -- digits only (e.g. 01012345678)
+        DEPT_NAME   NVARCHAR(50)   NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_DEPT_NAME DEFAULT (N''),
+        SYMPTOM     NVARCHAR(500)  NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_SYMPTOM DEFAULT (N''),
+        RCPT_STAT   VARCHAR(10)    NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_STAT DEFAULT ('WAITING'),
+        CALL_YN     CHAR(1)        NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_CALL_YN DEFAULT ('N'),
+        CALL_MSG    NVARCHAR(200)  NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_CALL_MSG DEFAULT (N''),
+        CALLED_AT   DATETIME       NULL,
+        REGUSER     VARCHAR(20)    NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_REGUSER DEFAULT ('KIOSK'),
+        REGDATE     DATETIME       NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_REGDATE DEFAULT (GETDATE()),
+        MODIFYDATE  DATETIME       NOT NULL CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_MODIFYDATE DEFAULT (GETDATE()),
+
+        CONSTRAINT PK_MOBILE_KIOSK_RECEIPT PRIMARY KEY CLUSTERED (RCPT_ID ASC),
+        CONSTRAINT UQ_MOBILE_KIOSK_RECEIPT_WAIT_NO UNIQUE (HOSPCODE, RCPT_DATE, WAIT_NO)
+    );
+END;
+GO
+
+IF COL_LENGTH(N'dbo.MOBILE_KIOSK_RECEIPT', N'REGUSER') IS NULL
+BEGIN
+    ALTER TABLE dbo.MOBILE_KIOSK_RECEIPT
+        ADD REGUSER VARCHAR(20) NOT NULL
+            CONSTRAINT DF_MOBILE_KIOSK_RECEIPT_REGUSER DEFAULT ('KIOSK');
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_MOBILE_KIOSK_RECEIPT_PHONE'
+      AND object_id = OBJECT_ID(N'dbo.MOBILE_KIOSK_RECEIPT')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_MOBILE_KIOSK_RECEIPT_PHONE
+        ON dbo.MOBILE_KIOSK_RECEIPT (HOSPCODE, RCPT_DATE, MOBL_NO)
+        INCLUDE (PTNTNAME, WAIT_NO, DEPT_NAME, RCPT_STAT, CALL_YN, CALL_MSG);
+END;
+GO
+
+IF NOT EXISTS (
+    SELECT 1
+    FROM sys.indexes
+    WHERE name = N'IX_MOBILE_KIOSK_RECEIPT_PATIENT'
+      AND object_id = OBJECT_ID(N'dbo.MOBILE_KIOSK_RECEIPT')
+)
+BEGIN
+    CREATE NONCLUSTERED INDEX IX_MOBILE_KIOSK_RECEIPT_PATIENT
+        ON dbo.MOBILE_KIOSK_RECEIPT (HOSPCODE, RCPT_DATE, PTNTIDNO, RCPT_STAT);
+END;
+GO
+
+-- ============================================================================
+-- [Optional Performance Guide] dbo.PMCPTNT SARGable Phone Lookup Index
+-- For large hospitals with many PMCPTNT rows, add a persisted computed column
+-- and nonclustered index so phone lookups avoid full index/table scans:
+--
+-- ALTER TABLE dbo.PMCPTNT
+--     ADD PTNTMOBL_DIGITS AS REPLACE(REPLACE(LTRIM(RTRIM(PTNTMOBL)), '-', ''), ' ', '') PERSISTED;
+--
+-- CREATE NONCLUSTERED INDEX IX_PMCPTNT_HOSPCODE_MOBL_DIGITS
+--     ON dbo.PMCPTNT (HOSPCODE, PTNTMOBL_DIGITS)
+--     INCLUDE (PTNTIDNO, PTNTNAME, PTNTBITH, PTNTMOBL);
+-- ============================================================================

@@ -1,6 +1,6 @@
 package com.mdkiosk.backend.service;
 
-import com.mdkiosk.backend.dto.QrSession;
+import com.mdkiosk.backend.dto.QrDto.QrSession;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -10,11 +10,18 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class QrSessionService {
 
+    public enum SessionClaimOutcome {
+        CLAIMED,
+        INVALID_OR_EXPIRED,
+        ALREADY_PROCESSING,
+        COMPLETED
+    }
+
     private final ConcurrentHashMap<String, QrSession> sessions = new ConcurrentHashMap<>();
 
     private final ConcurrentHashMap<String, QrSession> displaySessions = new ConcurrentHashMap<>();
 
-    public QrSession createSession(String kioskId, String baseUrl) {
+    public QrSession createSession(String kioskId) {
         cleanupExpiredSessions();
         QrSession display = QrSession.builder().kioskId(kioskId).build();
         displaySessions.put(display.getToken(), display);
@@ -26,10 +33,10 @@ public class QrSessionService {
         if (qrToken == null || qrToken.isBlank()) return null;
         QrSession display = displaySessions.get(qrToken);
         if (display == null || !LocalDateTime.now().isBefore(display.getExpiresAt())) return null;
-        return createTestSession(display.getKioskId(), "", 300);
+        return createTestSession(display.getKioskId(), 300);
     }
 
-    public QrSession createTestSession(String kioskId, String baseUrl, int seconds) {
+    public QrSession createTestSession(String kioskId, int seconds) {
         String token = UUID.randomUUID().toString().replace("-", "");
         QrSession session = QrSession.builder()
                 .token(token)
@@ -54,7 +61,7 @@ public class QrSessionService {
         if (!"COMPLETED".equals(previous.getStatus())) return null;
         String existing = continuationTokens.get(token);
         if (existing != null) return validateToken(existing) ? getSession(existing) : null;
-        QrSession next = createTestSession(previous.getKioskId(), "", 300);
+        QrSession next = createTestSession(previous.getKioskId(), 300);
         continuationTokens.put(token, next.getToken());
         return next;
     }
@@ -63,8 +70,13 @@ public class QrSessionService {
         if (token == null || token.isBlank()) return null;
         QrSession session = sessions.get(token);
         if (session != null) {
-            if (LocalDateTime.now().isAfter(session.getExpiresAt()) && !"COMPLETED".equals(session.getStatus())) {
-                session.setStatus("EXPIRED");
+            synchronized (session) {
+                String status = session.getStatus();
+                if (LocalDateTime.now().isAfter(session.getExpiresAt())
+                        && !"COMPLETED".equals(status)
+                        && !"PROCESSING".equals(status)) {
+                    session.setStatus("EXPIRED");
+                }
             }
             return session;
         }
@@ -77,23 +89,63 @@ public class QrSessionService {
         return "PENDING".equals(session.getStatus()) || "ACTIVE".equals(session.getStatus());
     }
 
-    public boolean completeSession(String token, String chartNo, String patientName) {
-        if (!validateToken(token)) return false;
+    public SessionClaimOutcome tryBeginProcessing(String token) {
+        if (token == null || token.isBlank()) return SessionClaimOutcome.INVALID_OR_EXPIRED;
+        QrSession session = getSession(token);
+        if (session == null) return SessionClaimOutcome.INVALID_OR_EXPIRED;
+        synchronized (session) {
+            if ("COMPLETED".equals(session.getStatus())) return SessionClaimOutcome.COMPLETED;
+            if ("EXPIRED".equals(session.getStatus()) || LocalDateTime.now().isAfter(session.getExpiresAt())) {
+                session.setStatus("EXPIRED");
+                return SessionClaimOutcome.INVALID_OR_EXPIRED;
+            }
+            if ("PROCESSING".equals(session.getStatus())) return SessionClaimOutcome.ALREADY_PROCESSING;
+            if (!"PENDING".equals(session.getStatus()) && !"ACTIVE".equals(session.getStatus())) {
+                return SessionClaimOutcome.INVALID_OR_EXPIRED;
+            }
+            session.setStatus("PROCESSING");
+            return SessionClaimOutcome.CLAIMED;
+        }
+    }
+
+    public void cancelProcessing(String token) {
+        if (token == null || token.isBlank()) return;
         QrSession session = sessions.get(token);
-        if (session != null) {
+        if (session == null) return;
+        synchronized (session) {
+            if ("PROCESSING".equals(session.getStatus())) {
+                session.setStatus(LocalDateTime.now().isAfter(session.getExpiresAt()) ? "EXPIRED" : "PENDING");
+            }
+        }
+    }
+
+    public boolean completeSession(String token, String chartNo, String patientName) {
+        if (token == null || token.isBlank()) return false;
+        QrSession session = getSession(token);
+        if (session == null) return false;
+        synchronized (session) {
+            String status = session.getStatus();
+            if (!"PENDING".equals(status) && !"ACTIVE".equals(status) && !"PROCESSING".equals(status)) {
+                return false;
+            }
             session.setStatus("COMPLETED");
             session.setUsed(true);
             session.setActiveChartNo(chartNo);
             session.setActivePatientName(patientName);
             return true;
         }
-        return false;
     }
 
     public void cleanupExpiredSessions() {
         LocalDateTime now = LocalDateTime.now();
-        continuationTokens.entrySet().removeIf(entry -> !sessions.containsKey(entry.getKey()));
         displaySessions.entrySet().removeIf(entry -> !now.isBefore(entry.getValue().getExpiresAt()));
-        sessions.entrySet().removeIf(entry -> entry.getValue().getExpiresAt().isBefore(now));
+        sessions.entrySet().removeIf(entry -> {
+            QrSession session = entry.getValue();
+            synchronized (session) {
+                return session.getExpiresAt().isBefore(now) && !"PROCESSING".equals(session.getStatus());
+            }
+        });
+        continuationTokens.entrySet().removeIf(entry ->
+                !sessions.containsKey(entry.getKey()) && !sessions.containsKey(entry.getValue()));
     }
 }

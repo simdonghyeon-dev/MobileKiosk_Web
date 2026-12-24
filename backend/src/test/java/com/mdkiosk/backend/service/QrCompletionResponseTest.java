@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class QrCompletionResponseTest {
     @Test void completedSessionReturnsCompletionInsteadOfExpiryWithoutPatientData() {
         var service = new QrSessionService();
-        var session = service.createTestSession("TEST", "", 300);
+        var session = service.createTestSession("TEST", 300);
         service.completeSession(session.getToken(), "123", "Patient");
         var controller = new QrSessionController(service);
         var response = controller.validateSession(session.getToken());

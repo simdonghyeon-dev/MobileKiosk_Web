@@ -5,6 +5,10 @@ import com.mdkiosk.backend.dto.KioskSettings;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import java.io.IOException;
+import javax.print.PrintServiceLookup;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
 import java.nio.file.*;
 
 @Service
@@ -19,6 +23,18 @@ public class KioskSettingsService {
         this.file = Path.of(filename).toAbsolutePath();
         settings = Files.exists(file) ? mapper.readValue(file.toFile(), KioskSettings.class) : KioskSettings.defaults();
         if (settings == null || !settings.isValid()) throw new IOException("Invalid kiosk settings file: " + file);
+    }
+
+    public record Printer(String name, boolean isDefault) {}
+
+    public List<Printer> getPrinters() {
+        var defaultPrinter = PrintServiceLookup.lookupDefaultPrintService();
+        String defaultName = defaultPrinter == null ? "" : defaultPrinter.getName();
+        return Arrays.stream(PrintServiceLookup.lookupPrintServices(null, null))
+                .map(printer -> new Printer(printer.getName(), printer.getName().equals(defaultName)))
+                .distinct()
+                .sorted(Comparator.comparing(Printer::name, String.CASE_INSENSITIVE_ORDER))
+                .toList();
     }
 
     public synchronized KioskSettings get() { return settings; }

@@ -1,0 +1,695 @@
+<!doctype html>
+<html lang="ko">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>비대면 예약 시스템 아키텍처</title>
+
+    <!-- 화면 디자인 (CSS) -->
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        :root {
+            color-scheme: light;
+            --ink: #172b45;
+            --muted: #64748b;
+            --line: #dce4ee;
+            --blue: #2563eb;
+        }
+
+        body {
+            margin: 0;
+            background: #f3f6fa;
+            color: var(--ink);
+            font: 14px/1.55 'Pretendard','Noto Sans KR','Malgun Gothic',system-ui,sans-serif;
+        }
+
+        main {
+            max-width: 1600px;
+            margin: auto;
+            padding: 32px 36px;
+        }
+
+        h1 {
+            font-size: 30px;
+            letter-spacing: -1.2px;
+            margin: 5px 0 4px;
+        }
+
+        h2 {
+            font-size: 22px;
+            letter-spacing: -.6px;
+            margin: 8px 0;
+        }
+
+        h3 {
+            font-size: 15px;
+            margin: 0 0 8px;
+        }
+
+        p {
+            color: var(--muted);
+            line-height: 1.75;
+            margin: 6px 0 16px;
+        }
+
+        .eyebrow {
+            font-size: 11px;
+            letter-spacing: 1.8px;
+            font-weight: 750;
+            color: #2563eb;
+        }
+
+        .header {
+            padding: 4px 0 18px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .header p {
+            margin: 0;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin: 14px 0;
+        }
+
+        button,select {
+            background: white;
+            color: #475569;
+            border: 1px solid #d5deea;
+            border-radius: 7px;
+            padding: 9px 13px;
+            font: inherit;
+            cursor: pointer;
+            transition: background .18s,border-color .18s;
+        }
+
+        button:hover,select:hover {
+            background: #eff6ff;
+            border-color: #93b4f5;
+        }
+
+        button:focus-visible,select:focus-visible {
+            outline: 3px solid #93c5fd;
+            outline-offset: 2px;
+        }
+
+        #tabs {
+            background: #fff;
+            border: 1px solid var(--line);
+            padding: 8px;
+            border-radius: 10px;
+            gap: 5px;
+        }
+
+        #tabs button {
+            border-color: transparent;
+            font-weight: 600;
+        }
+
+        #tabs button.active {
+            background: #eaf1ff;
+            color: #1d4ed8;
+            border-color: #c8d9fc;
+        }
+
+        #play {
+            background: #2563eb;
+            color: white;
+            border-color: #2563eb;
+            font-weight: 700;
+        }
+
+        #play:hover {
+            background: #1d4ed8;
+        }
+
+        #hospital {
+            margin-left: auto;
+        }
+
+        .panel {
+            background: white;
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: 20px;
+            margin: 0;
+            box-shadow: 0 2px 8px #233b6010;
+        }
+
+        .layout {
+            display: grid;
+            grid-template-columns: minmax(0,2.8fr) minmax(290px,1fr);
+            gap: 16px;
+            align-items: start;
+        }
+
+        .panelhead {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid #e8edf4;
+            padding-bottom: 12px;
+            margin-bottom: 12px;
+        }
+
+        .panelhead strong {
+            font-size: 16px;
+        }
+
+        .panelhead span {
+            font-size: 11px;
+            color: #64748b;
+            letter-spacing: .7px;
+        }
+
+        .diagramwrap {
+            background-color: #fff;
+            background-image: radial-gradient(#dbe4ef 0.65px,transparent 0.65px);
+            background-size: 16px 16px;
+            border: 1px solid #e7edf5;
+            border-radius: 8px;
+            padding: 8px;
+        }
+
+        svg {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+
+        .zone {
+            fill: #f5f8fc;
+            stroke: #c4d2e4;
+            stroke-width: 1.3;
+            stroke-dasharray: 5 4;
+        }
+
+        .node rect {
+            fill: #fff;
+            stroke: #aebed2;
+            stroke-width: 1.3;
+        }
+
+        .node text {
+            fill: #203650;
+            text-anchor: middle;
+            font-size: 15px;
+            font-weight: 650;
+        }
+
+        .node .sub {
+            font-size: 11px;
+            fill: #64748b;
+            font-weight: 400;
+        }
+
+        .node.hot rect {
+            stroke: #2563eb;
+            stroke-width: 2.4;
+            fill: #edf4ff;
+            filter: drop-shadow(0 2px 4px #2563eb22);
+        }
+
+        .node.hot text:not(.sub) {
+            fill: #1d4ed8;
+        }
+
+        .wire {
+            fill: none;
+            stroke: #a6b6ca;
+            stroke-width: 1.6;
+            marker-end: url(#arrow);
+        }
+
+        .wire.hot {
+            stroke: #2563eb;
+            stroke-width: 3;
+            marker-end: url(#activeArrow);
+        }
+
+        .zoneTitle {
+            fill: #425b78;
+            font-size: 13px;
+            font-weight: 750;
+        }
+
+        .label {
+            fill: #64748b;
+            font-size: 12px;
+        }
+
+        .packet {
+            fill: #2563eb;
+            stroke: white;
+            stroke-width: 2;
+            filter: drop-shadow(0 0 4px #2563eb66);
+        }
+
+        .steps {
+            padding: 0;
+            list-style: none;
+            max-height: 330px;
+            overflow: auto;
+            margin: 12px 0 0;
+        }
+
+        .steps li {
+            padding: 9px 10px;
+            border-left: 2px solid #e2e8f0;
+            color: #64748b;
+            cursor: pointer;
+            font-size: 13px;
+        }
+
+        .steps li:hover {
+            background: #f5f8fc;
+        }
+
+        .steps li.current {
+            border-color: #2563eb;
+            background: #edf4ff;
+            color: #1d4ed8;
+            font-weight: 700;
+        }
+
+        .steps li.done {
+            color: #15803d;
+        }
+
+        pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            background: #f5f8fc;
+            border: 1px solid #e2e8f0;
+            padding: 14px;
+            border-radius: 7px;
+            color: #244b82;
+            font: 12px/1.7 ui-monospace,Consolas,monospace;
+            min-height: 62px;
+        }
+
+        .muted {
+            font-size: 12px;
+            color: #64748b;
+        }
+
+        .progress {
+            height: 5px;
+            background: #e4eaf2;
+            border-radius: 5px;
+            overflow: hidden;
+        }
+
+        .progress div {
+            height: 100%;
+            background: #2563eb;
+            transition: width .2s;
+        }
+
+        #counter {
+            color: #2563eb;
+            font-weight: 700;
+            font-size: 12px;
+        }
+
+        .legend {
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+            font-size: 11px;
+            color: #64748b;
+        }
+
+        .legend span {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .legend i {
+            display: inline-block;
+            width: 19px;
+            height: 2px;
+            background: #a6b6ca;
+        }
+
+        .legend .active-line {
+            background: #2563eb;
+        }
+
+        .legend .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #2563eb;
+        }
+
+        .legend .boundary {
+            height: 10px;
+            background: none;
+            border: 1px dashed #a6b6ca;
+        }
+
+        .notes {
+            margin-top: 16px;
+        }
+
+        .notes p {
+            margin: 0;
+            font-size: 13px;
+        }
+
+        .sectionlabel {
+            font-size: 11px;
+            color: #64748b;
+            font-weight: 700;
+            letter-spacing: .5px;
+            margin-top: 16px;
+        }
+
+        @media(max-width:1000px) {
+            .layout {
+                grid-template-columns: 1fr;
+            }
+            main {
+                padding: 18px;
+            }
+            #hospital {
+                margin-left: 0;
+            }
+        }
+
+        @media(prefers-reduced-motion:reduce) {
+            * {
+                scroll-behavior: auto!important;
+            }
+        }
+
+    </style>
+</head>
+<body>
+    <!-- 화면 구성 (HTML / SVG) -->
+    <main>
+        <header class="header">
+            <div class="eyebrow">MOBILE KIOSK / SYSTEM DESIGN</div>
+            <h1>비대면 예약 시스템 아키텍처</h1>
+            <p>MobileKiosk Web · 멀티 병원 연동 구조 / 데이터 흐름 시뮬레이션</p>
+        </header>
+        <div class="toolbar" id="tabs"></div>
+        <div class="toolbar">
+            <button id="play">▶ 재생</button>
+            <button id="pause">Ⅱ 일시정지</button>
+            <button id="prev">← 이전</button>
+            <button id="next">다음 →</button>
+            <button id="reset">↺ 처음</button>
+            <!--<select id="speed" aria-label="재생 속도">
+                <option value="0.5">0.5배속</option>
+                <option value="1" selected>1배속</option>
+                <option value="2">2배속</option>
+            </select>-->
+            <select id="hospital" aria-label="병원 선택">
+                <option value="0">밝은성모안과</option>
+                <option value="1">GS강남안과</option>
+                <option value="2">C병원 (예시)</option>
+            </select>
+        </div>
+        <div class="layout">
+            <section class="panel">
+                <div class="panelhead">
+                    <strong>시스템 아키텍처</strong>
+                    <span>NETWORK TOPOLOGY</span>
+                </div>
+                <div class="diagramwrap">
+                    <svg id="diagram" viewBox="0 0 900 650" role="img" aria-label="환자 스마트폰, AWS 중앙 서버, 세 병원 내부망의 연결 구조">
+                        <defs>
+                            <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
+                                <path d="M0 0L6 3L0 6" fill="#a6b6ca"/>
+                            </marker>
+                            <marker id="activeArrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto">
+                                <path d="M0 0L6 3L0 6" fill="#2563eb"/>
+                            </marker>
+                        </defs>
+                        <g id="zones">
+                            <rect class="zone" x="220" y="15" width="660" height="310" rx="15"/>
+                            <text class="zoneTitle" x="240" y="40">AWS · 중앙 서비스</text>
+                            <rect class="zone" x="440" y="58" width="420" height="246" rx="12"/>
+                            <text class="zoneTitle" x="455" y="80">서버 내부</text>
+                        </g>
+                        <g id="wires"></g>
+                        <g id="nodes"></g>
+                        <circle id="packet" class="packet" r="7" visibility="hidden"/>
+                    </svg>
+                </div>
+                <div class="legend">
+                    <span>
+                        <i></i>기본 연결
+                    </span>
+                    <span>
+                        <i class="active-line"></i>현재 통신 경로
+                    </span>
+                    <span>
+                        <i class="dot"></i>데이터 패킷
+                    </span>
+                    <span>
+                        <i class="boundary"></i>시스템 경계
+                    </span>
+                </div>
+            </section>
+            <aside class="panel">
+                <div class="panelhead">
+                    <strong>데이터 흐름</strong>
+                    <span>TRACE</span>
+                </div>
+                <div class="muted" id="counter"></div>
+                <h2 id="stepTitle"></h2>
+                <p id="desc"></p>
+                <div class="sectionlabel">전달 데이터 / 작업</div>
+                <pre id="payload"></pre>
+                <div class="progress">
+                    <div id="bar"></div>
+                </div>
+                <div class="sectionlabel">처리 단계</div>
+                <ol class="steps" id="steps"></ol>
+            </aside>
+        </div>
+    </main>
+
+    <!-- 데이터 흐름 및 애니메이션 (JavaScript) -->
+    <script>
+
+        // 공통 DOM 접근 및 병원 정보
+        const $ = id => document.getElementById(id), ns = 'http://www.w3.org/2000/svg';
+        const names = ['밝은성모안과', 'GS강남안과', 'C병원'];
+
+        // 아키텍처 노드 정의
+        const nodes = { phone: [15, 110, 180, 70, '환자 스마트폰', '모바일 브라우저'], nginx: [245, 110, 170, 70, 'Nginx', 'HTTPS / Reverse Proxy'], api: [465, 110, 170, 70, '중앙 API', '병원 식별 · 요청 중계'], json: [665, 110, 170, 70, '설정 JSON', '요양기관번호 기준'], web: [465, 215, 170, 65, '공통 웹 파일', 'HTML / CSS / JS'] };
+        for (let i = 0; i < 3; i++) {
+            let x = 15 + i * 295;
+            $('zones').insertAdjacentHTML('beforeend', `<rect class="zone" x="${x}" y="365" width="280" height="270" rx="14"/><text class="zoneTitle" x="${x + 12}" y="390">${names[i]} 내부망</text>`);
+            nodes['qr' + i] = [x + 12, 410, 105, 60, 'QR 화면', 'ykiho 포함'];
+            nodes['agent' + i] = [x + 135, 410, 133, 60, '내부 Agent', 'WebSocket'];
+            nodes['db' + i] = [x + 135, 535, 133, 65, 'iPlus DB', '환자 · 접수 · 문진'];
+        }
+        for (const [id, [x, y, w, h, t, s]] of Object.entries(nodes))
+            $('nodes').insertAdjacentHTML('beforeend', `<g class="node" id="n-${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="9"/><text x="${x + w / 2}" y="${y + h / 2 - 3}">${t}</text><text class="sub" x="${x + w / 2}" y="${y + h / 2 + 15}">${s}</text></g>`);
+
+        // 연결선 경로 계산
+        function path(a, b) {
+            let A = nodes[a], B = nodes[b], ax = A[0] + A[2] / 2, ay = A[1] + A[3] / 2, bx = B[0] + B[2] / 2, by = B[1] + B[3] / 2;
+            if (Math.abs(ay - by) < 15) {
+                let d = Math.sign(bx - ax);
+                return `M${ax + d * A[2] / 2} ${ay} H${bx - d * B[2] / 2}`;
+            }
+            let d = Math.sign(by - ay), y1 = ay + d * A[3] / 2, y2 = by - d * B[3] / 2, mid = (y1 + y2) / 2;
+            return `M${ax} ${y1} V${mid} H${bx} V${y2}`;
+        }
+
+        // 기본 연결선 구성
+        const edges = [['phone', 'nginx'], ['nginx', 'api'], ['api', 'json'], ['api', 'web']];
+        for (let i = 0; i < 3; i++)
+            edges.push(['api', 'agent' + i], ['agent' + i, 'db' + i]);
+        for (const [a, b] of edges)
+            $('wires').insertAdjacentHTML('beforeend', `<path class="wire" d="${path(a, b)}"/>`);
+        $('wires').insertAdjacentHTML('beforeend', '<path id="activeWire" class="wire hot" visibility="hidden"/>');
+
+        // 시뮬레이션 상태
+        let h = 0, mode = 0, index = 0, running = false, start = 0, elapsed = 0, raf = 0;
+        const S = (a, b, t, d, p) => ({ a, b, t, d, p });
+
+        // 기능별 데이터 흐름 시나리오
+        function scenarios() {
+            let a = 'agent' + h, d = 'db' + h, q = 'qr' + h, y = String(h + 1).repeat(8);
+            let req = (title, detail, p) => [S('phone', 'nginx', title, detail, p), S('nginx', 'api', 'API 전달', 'Nginx가 중앙 API로 요청을 전달합니다.', p)];
+            let ret = (p) => [
+                S(a, 'api', 'Agent 응답', '병원 처리 결과를 반환합니다.', p),
+                S('api', 'nginx', '응답 전달', '중앙 API가 응답을 반환합니다.', p),
+                S('nginx', 'phone', '화면 반영', '환자 화면에 결과를 표시합니다.', p)
+            ];
+            let lookup = (t, p) => [
+                S('api', a, t, '요양기관번호로 연결된 Agent를 선택합니다.', p),
+                S(a, d, 'DB 조회', '병원 내부에서 SQL을 실행합니다.', p),
+                S(d, a, 'DB 결과', '조회 결과를 Agent에 반환합니다.', p)
+            ];
+            return [
+                [
+                    S(a, 'api', '병원 Agent 연결', 'Agent가 중앙 서버에 WebSocket 연결을 시작합니다.', `WSS · ykiho=${y}`),
+                    S('api', 'json', '병원 등록', '요양기관번호 기준 설정 항목을 등록합니다.', `{ "ykiho": "${y}" }`),
+                    S('api', a, '연결 유지', '등록된 병원의 요청을 기다립니다.', 'WebSocket connected')
+                ],
+                [
+                    S(q, 'nginx', '환경설정 수정', '병원 설정 화면에서 문진 문구를 변경합니다.', `ykiho=${y}\nquestions=[...]`),
+                    S('nginx', 'api', '설정 요청 전달', '중앙 API로 전달합니다.', 'REST API'),
+                    S('api', 'json', '병원별 JSON 갱신', '해당 병원의 설정만 변경합니다.', `settings[${y}]`),
+                    S('json', 'api', '저장 결과', '변경된 설정을 반환합니다.', 'OK')
+                ],
+                [
+                    S(q, 'phone', 'QR 스캔', '환자 카메라로 QR 주소를 읽습니다.', `/kiosk?ykiho=${y}`),
+                    ...req('웹 접속', '공통 웹 화면을 요청합니다.', `GET /kiosk?ykiho=${y}`),
+                    S('api', 'web', '정적 파일 조회', '공통 프론트 파일을 제공합니다.', 'HTML / CSS / JS'),
+                    S('web', 'nginx', '웹 파일 반환', '브라우저에 전달할 파일입니다.', 'index.html'),
+                    S('nginx', 'phone', '화면 로딩', '공통 모바일 웹이 실행됩니다.', 'HTML / CSS / JS')
+                ],
+                [
+                    ...req('전화번호 입력', '환자 조회를 요청합니다.', `ykiho=${y}\nphone=010-****-5678`),
+                    ...lookup('환자 조회 요청', 'SELECT · PNCPTNT'),
+                    ...ret('0명: 방문 안내\n1명: 환자 확인\n2명 이상: 환자 선택')
+                ],
+                [
+                    ...req('예약접수 요청', '환자 확인 및 사전문진 응답을 전송합니다.', `ykiho=${y}\npatientId=181\nanswers=[...]`),
+                    ...lookup('중복 접수 확인', 'SELECT · UNTACT (오늘 접수)'),
+                    S(a, d, '신규 접수 저장', '중복 기록이 없는 경우에만 진행합니다.', 'INSERT · UNTACT'),
+                    S(a, d, '사전문진 저장', '문진 응답을 저장합니다.', 'INSERT · EMRDATA'),
+                    S(d, a, '저장 완료', '접수 및 문진 저장 결과를 반환합니다.', 'OK'),
+                    ...ret('접수 완료\n중복 기록이 있으면 저장하지 않고 안내')
+                ],
+                [
+                    ...req('대기번호 조회', '접수 완료 후 대기번호를 요청합니다.', `ykiho=${y}\npatientId=181`),
+                    ...lookup('대기번호 조회', 'SELECT · UNTACT 순서 값'),
+                    ...ret('대기번호: 12 (예시)')
+                ]
+            ];
+        }
+
+        // 시나리오 탭 구성
+        const labels = ['병원 등록', '환경설정 수정', 'QR 접속', '환자 조회', '예약접수', '대기번호 조회'];
+        labels.forEach((l, i) => {
+            let b = document.createElement('button');
+            b.textContent = l;
+            b.onclick = () => {
+                mode = i;
+                index = 0;
+                stop();
+                render();
+            };
+            $('tabs').append(b);
+        });
+
+        // 재생 정지
+        function stop() {
+            running = false;
+            cancelAnimationFrame(raf);
+        }
+
+        // 현재 단계 화면 갱신
+        function render() {
+            let list = scenarios()[mode], s = list[index];
+            elapsed = 0;
+            document.querySelectorAll('.node').forEach(n => n.classList.remove('hot'));
+            for (let id of [s.a, s.b])
+                $('n-' + id).classList.add('hot');
+            $('activeWire').setAttribute('d', path(s.a, s.b));
+            $('activeWire').setAttribute('visibility', 'visible');
+            $('packet').setAttribute('visibility', 'visible');
+            position(0);
+            $('counter').textContent = `${labels[mode]} · ${index + 1} / ${list.length}`;
+            $('stepTitle').textContent = s.t;
+            $('desc').textContent = s.d;
+            $('payload').textContent = s.p;
+            $('bar').style.width = ((index + 1) / list.length * 100) + '%';
+            $('steps').replaceChildren(...list.map((v, i) => {
+                let li = document.createElement('li');
+                li.textContent = `${i + 1}. ${v.t}`;
+                li.className = i === index ? 'current' : i < index ? 'done' : '';
+                li.onclick = () => {
+                    stop();
+                    index = i;
+                    render();
+                };
+                return li;
+            }));
+            [...$('tabs').children].forEach((b, i) => b.classList.toggle('active', i === mode));
+        }
+
+        // 데이터 패킷 위치 계산
+        function position(t) {
+            let p = $('activeWire'), v = p.getPointAtLength(p.getTotalLength() * t);
+            $('packet').setAttribute('cx', v.x);
+            $('packet').setAttribute('cy', v.y);
+        }
+
+        // 애니메이션 프레임 처리
+        function tick(now) {
+            if (!running)
+                return;
+            if (!start)
+                start = now;
+            elapsed += (now - start) * Number($('speed').value);
+            start = now;
+            position(Math.min(1, elapsed / 1700));
+            if (elapsed >= 2300) {
+                if (index === scenarios()[mode].length - 1) {
+                    stop();
+                    return;
+                }
+                index++;
+                render();
+            }
+            raf = requestAnimationFrame(tick);
+        }
+
+        // 재생 및 조작 이벤트
+        $('play').onclick = () => {
+            if (running)
+                return;
+            if (elapsed >= 2300) {
+                index = 0;
+                render();
+            }
+            running = true;
+            start = 0;
+            raf = requestAnimationFrame(tick);
+        };
+        $('pause').onclick = stop;
+        $('prev').onclick = () => {
+            stop();
+            index = Math.max(0, index - 1);
+            render();
+        };
+        $('next').onclick = () => {
+            stop();
+            index = Math.min(scenarios()[mode].length - 1, index + 1);
+            render();
+        };
+        $('reset').onclick = () => {
+            stop();
+            index = 0;
+            render();
+        };
+        $('hospital').onchange = e => {
+            stop();
+            h = Number(e.target.value);
+            index = 0;
+            render();
+        };
+        render();
+    </script>
+</body>
+</html>

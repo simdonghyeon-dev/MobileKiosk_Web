@@ -1,0 +1,1253 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>MobileKiosk — QR 모바일 진료 접수</title>
+<style>
+:root {
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Segoe UI", sans-serif;
+  color: #142923;
+  background: #edf1ef;
+  --ink: #142923;
+  --muted: #4d645c;
+  --line: #d5e0db;
+  --green: #14694f;
+  --light: #e9f4ee;
+  --surface: #fcfdfb;
+  --dark: #102f28;
+  --mono: Consolas, "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body, h1, h2, h3, p, figure { margin: 0; }
+body { line-height: 1.55; }
+button, select { color: inherit; font: inherit; }
+button, select { cursor: pointer; }
+button:focus-visible, select:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid #278668;
+  outline-offset: 3px;
+}
+button:disabled { opacity: .42; cursor: default; }
+h1, h2, h3, p, li { word-break: keep-all; overflow-wrap: break-word; }
+code, pre { font-family: var(--mono); }
+code { font-size: .95em; }
+.shell { min-height: 100svh; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); }
+.top, .bottom {
+  background: #fcfdfbf5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px clamp(14px, 3.6vw, 60px);
+  z-index: 2;
+}
+.top { border-bottom: 1px solid var(--line); }
+.bottom { position: sticky; bottom: 0; border-top: 1px solid var(--line); }
+.wordmark { font-family: "Segoe UI", sans-serif; font-size: 1.24rem; font-weight: 750; letter-spacing: -.045em; }
+.wordmark::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 9px; border-radius: 2px; background: var(--green); }
+.toolbar, .navigation { display: flex; align-items: center; gap: 8px; }
+.ui {
+  background: var(--surface);
+  border: 1px solid #c3d3ca;
+  border-radius: 7px;
+  min-height: 40px;
+  padding: 7px 13px;
+  font-size: .88rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.ui:hover:enabled { background: var(--light); }
+.ui.primary { background: var(--green); color: #fff; border-color: var(--green); }
+.ui.primary:hover:enabled { background: #105942; }
+select.ui { width: clamp(150px, 19vw, 224px); }
+.slide-count { min-width: 3.4em; font: 700 .88rem var(--mono); color: var(--green); white-space: nowrap; }
+.key-hint { white-space: nowrap; color: var(--muted); font-size: .78rem; }
+.progress { height: 4px; background: #dce7e1; flex: 1; max-width: 550px; overflow: hidden; border-radius: 4px; margin-right: auto; }
+.progress span { display: block; height: 100%; background: var(--green); transition: width .23s ease; }
+.stage { min-width: 0; display: grid; place-items: center; padding: clamp(12px, 2.25vw, 34px); }
+.slide {
+  position: relative;
+  width: min(100%, 1320px);
+  min-width: 0;
+  min-height: min(660px, calc(100svh - 178px));
+  padding: clamp(28px, 4.25vw, 64px);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: 0 14px 42px #1637290a;
+}
+.slide.enter { animation: enter .24s ease both; }
+@keyframes enter { from { opacity: .55; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.slide h2 { font-size: clamp(1.6rem, 3.25vw, 3rem); font-weight: 750; line-height: 1.2; letter-spacing: -.065em; }
+.slide-head { margin-bottom: clamp(22px, 3vw, 40px); }
+.dek { margin-top: 9px; font-size: clamp(.96rem, 1.45vw, 1.15rem); color: var(--muted); }
+.section-name { color: var(--green); margin-bottom: 8px; font-size: .82rem; font-weight: 750; }
+.caption, .slide-source { color: var(--muted); font-size: .82rem; }
+.slide-source { margin-top: 12px; }
+.slide-source a { color: inherit; text-underline-offset: .22em; margin-right: 12px; }
+.print-only { display: none; }
+
+.cover {
+  background:
+    linear-gradient(#9fddc80d 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, #9fddc80d 1px, transparent 1px) 0 0 / 28px 28px,
+    radial-gradient(ellipse at 76% 65%, #215647 0%, #112e28 60%, #0d2520 100%);
+  color: #f5fff9;
+  padding: clamp(26px, 4.2vw, 62px);
+  display: grid;
+  align-content: center;
+  gap: clamp(22px, 3vw, 38px);
+  overflow: hidden;
+  border-color: #264d41;
+}
+.cover-copy { display: flex; align-items: end; justify-content: space-between; gap: 14px; }
+.cover .project-name { color: #a8d9c4; font: 700 1rem "Segoe UI", sans-serif; letter-spacing: .025em; margin-bottom: 11px; }
+.cover h1 { font-size: clamp(2.25rem, 5.5vw, 5rem); font-weight: 750; line-height: 1.08; letter-spacing: -.075em; }
+.cover .start { background: #a9edc7; border-color: #a9edc7; color: #15392d; padding: 10px 15px; }
+.cover .start:hover { background: #d6fae5; }
+.cover .start:focus-visible { outline-color: #d6fae5; }
+.cover-map {
+  display: grid;
+  grid-template-columns: minmax(0, .92fr) clamp(50px, 6.2vw, 83px) minmax(0, 1.05fr) clamp(68px, 7.8vw, 104px) minmax(0, 1.24fr);
+  align-items: stretch;
+}
+.cover-zone {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 9px;
+  padding: clamp(12px, 1.65vw, 23px);
+  border: 1px solid #558373;
+  border-radius: 12px;
+  background: linear-gradient(150deg, #244f44d9, #142f29f5);
+}
+.cover-zone h2 { font-size: clamp(1.12rem, 1.65vw, 1.46rem); letter-spacing: -.035em; }
+.cover-zone .cover-zone-caption { color: #badbce; margin-top: 3px; font-size: clamp(.75rem, 1.05vw, .92rem); }
+.cover-internal { border: 2px dashed #99cbb3; background: linear-gradient(145deg, #2a5c4de6, #183b32f5); }
+.cover-zone svg { align-self: center; justify-self: center; display: block; width: 100%; max-width: 280px; height: auto; }
+.cover-components {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  border-top: 1px solid #537e70;
+  padding-top: 10px;
+  color: #ddf6ea;
+  font-size: clamp(.75rem, 1.05vw, .92rem);
+  font-weight: 750;
+}
+.cover-components span { color: #9ed9bf; }
+.cover-wire {
+  align-self: center;
+  display: grid;
+  grid-template-rows: auto 14px minmax(2.5em, auto);
+  place-items: center;
+  gap: 5px;
+  min-width: 0;
+  padding-inline: 5px;
+  color: #dcf7e9;
+  text-align: center;
+}
+.cover-wire strong { font: 700 clamp(.7rem, 1vw, .92rem) var(--mono); }
+.cover-wire small { align-self: start; color: #badbce; font-size: .68rem; line-height: 1.35; word-break: keep-all; }
+.cover-track { position: relative; width: 100%; height: 2px; background: #86bdab; }
+.cover-track::before, .cover-track::after {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  top: -3px;
+  border-top: 2px solid #86bdab;
+  border-right: 2px solid #86bdab;
+}
+.cover-track::after { right: 0; transform: rotate(45deg); }
+.cover-track::before { left: 0; transform: rotate(225deg); }
+.cover-track i {
+  display: block;
+  position: absolute;
+  top: -3px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #bbffd6;
+  box-shadow: 0 0 13px 2px #91fac2;
+  opacity: 0;
+}
+.cover.enter .cover-track i { animation: cover-request .72s ease .24s both; }
+.cover.enter .cover-relay .cover-track i { animation-delay: .96s; }
+@keyframes cover-request {
+  from { left: 0; opacity: 0; }
+  17%, 82% { opacity: 1; }
+  to { left: calc(100% - 7px); opacity: 0; }
+}
+@keyframes signal { to { stroke-dashoffset: -34; } }
+
+.flow-slide .slide-head { margin-bottom: 17px; }
+.flow-content { display: grid; gap: 12px; }
+.flow-steps {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.flow-steps li { padding: 8px 5px; border-bottom: 2px solid var(--line); color: var(--muted); text-align: center; font-size: .88rem; }
+.flow-steps li[aria-current="step"] { border-color: var(--green); background: var(--light); color: var(--green); font-weight: 750; }
+.flow-map {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr) minmax(48px, .47fr)) minmax(0, 1fr);
+  isolation: isolate;
+  min-height: 252px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #f7faf7;
+}
+.flow-zone, .flow-node, .flow-connection { grid-row: 1; }
+.flow-zone {
+  padding: 9px 12px;
+  border: 1px solid #d1e0d7;
+  border-radius: 8px;
+  background: #eef5f0;
+  color: var(--green);
+  font-size: .88rem;
+  font-weight: 750;
+}
+.flow-external { grid-column: 3; }
+.flow-internal { grid-column: 5 / 8; border: 1px dashed #91b7a3; }
+.flow-node {
+  grid-column: var(--slot);
+  z-index: 1;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 5px;
+  min-width: 0;
+  margin: 35px 7px 12px;
+  padding: 10px 6px;
+  border: 1px solid #c8d9cf;
+  border-radius: 8px;
+  background: #fcfdfb;
+  text-align: center;
+}
+.flow-node svg { width: clamp(32px, 4.3vw, 54px); height: auto; margin-bottom: 2px; color: #4e7c6a; }
+.flow-node h3 { font-size: clamp(.96rem, 1.65vw, 1.4rem); letter-spacing: -.035em; }
+.flow-node p { color: var(--muted); font-size: clamp(.73rem, 1vw, .87rem); }
+.flow-node.is-active { border-color: #73a991; background: #e4f4ea; }
+.flow-node.is-moving { outline: 2px solid var(--green); outline-offset: 1px; }
+.flow-connection { grid-column: var(--slot); align-self: center; min-width: 0; margin-top: 22px; }
+.flow-connection-label { display: block; margin-bottom: 13px; color: var(--muted); text-align: center; font: 700 clamp(.63rem, .94vw, .8rem) var(--mono); }
+.flow-line { position: relative; display: block; width: 100%; height: 2px; color: #96aa9f; background: currentColor; }
+.flow-line::before, .flow-line::after {
+  position: absolute;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  content: "";
+  border-top: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+}
+.flow-line::before { left: 0; transform: rotate(225deg); }
+.flow-line::after { right: 0; transform: rotate(45deg); }
+.flow-connection.is-active .flow-line, .flow-connection.is-active .flow-connection-label { color: var(--green); }
+.flow-connection[data-direction] .flow-line { box-shadow: 0 0 0 1px var(--green); }
+.flow-connection:is([data-direction="forward"], [data-flow="forward"]:not([data-direction])) .flow-line::before,
+.flow-connection:is([data-direction="backward"], [data-flow="backward"]:not([data-direction])) .flow-line::after { opacity: 0; }
+.flow-packet {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  max-width: calc(100% - 16px);
+  padding: 4px 9px;
+  border: 1px solid #eafaf1;
+  border-radius: 16px;
+  background: var(--green);
+  box-shadow: 0 3px 9px #102f2833;
+  color: #fff;
+  font-size: .8rem;
+  font-weight: 750;
+  text-align: center;
+  pointer-events: none;
+}
+.flow-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
+.flow-index { min-width: 3.4em; color: var(--green); font: 700 .86rem var(--mono); }
+.flow-detail { flex: 1; min-width: 190px; color: var(--muted); font-size: .94rem; }
+.demo-steps { list-style: none; margin: 0; padding: 0; }
+.demo-steps .num { font: 700 .84rem var(--mono); color: var(--green); }
+
+.choices { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 13px; }
+.choices button[aria-pressed=true] { background: var(--light); border-color: var(--green); color: var(--green); }
+.arch {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 66px minmax(0, 1fr) 80px minmax(0, 1.1fr);
+  align-items: center;
+  gap: 9px;
+  padding: 8px 0 20px;
+}
+.arch h3 { font-size: clamp(1.12rem, 1.65vw, 1.5rem); margin-bottom: 8px; letter-spacing: -.04em; }
+.arch p { font-size: .94rem; color: var(--muted); }
+.arch-block { padding: clamp(12px, 1.7vw, 23px); background: #f3f7f4; border: 1px solid var(--line); border-radius: 9px; min-width: 0; }
+.arch-block b { display: block; color: var(--green); font-size: .84rem; margin-top: 11px; overflow-wrap: anywhere; }
+.arch-arrow { color: var(--green); text-align: center; font-size: 1.6rem; line-height: 1.15; }
+.arch-arrow small { display: block; color: var(--muted); font: .74rem var(--mono); }
+.hospital-list { display: grid; gap: 7px; }
+.hospital { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.hospital.active { border-color: var(--green); background: var(--light); color: var(--green); }
+.hospital span { display: block; color: var(--muted); font-size: .81rem; overflow-wrap: anywhere; }
+.route-result { border-top: 1px solid var(--line); padding-top: 15px; color: var(--muted); }
+.arch-run .hospital.active { animation: route-flash .52s ease-out; }
+@keyframes route-flash { from { box-shadow: 0 0 0 5px #b9dfcd; } to { box-shadow: 0 0 0 0 transparent; } }
+
+.queue-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr); gap: clamp(20px, 4.4vw, 66px); }
+.ticket {
+  min-width: 0;
+  display: grid;
+  align-content: center;
+  background: var(--dark);
+  border-radius: 12px;
+  color: #e9fff2;
+  padding: clamp(20px, 3.6vw, 46px);
+}
+.ticket p { font-weight: 700; }
+.ticket strong, .queue-order strong { display: block; font-size: clamp(2.5rem, 6vw, 5.6rem); letter-spacing: -.085em; line-height: 1.16; }
+.ticket small { display: block; margin-top: 14px; color: #bee4cf; }
+.queue-order { min-width: 0; padding: 10px 0; }
+.queue-order > p { color: var(--muted); }
+.queue-order strong { color: var(--green); }
+.queue-order h3 { font-size: 1.04rem; margin-top: 17px; }
+.queue-line {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  list-style: none;
+  margin: 9px 0 14px;
+  padding: 0;
+  gap: 7px;
+}
+.queue-line li { background: #f0f5f1; border: 1px solid var(--line); padding: 11px 5px; border-radius: 6px; text-align: center; font-size: .86rem; }
+.queue-line li:last-child { background: var(--light); border-color: var(--green); color: var(--green); font-weight: 750; }
+
+.demos { display: grid; grid-template-columns: minmax(0, 1.48fr) minmax(0, .9fr); align-items: start; gap: clamp(21px, 4.5vw, 62px); }
+.demos h3 { font-size: 1.11rem; margin-bottom: 10px; }
+.demo-steps li { display: grid; grid-template-columns: 1.7rem 1fr; align-items: baseline; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.demo-steps li p { margin-top: 3px; color: var(--muted); font-size: .88rem; }
+.demos .aside { background: var(--light); border-radius: 9px; padding: clamp(14px, 2vw, 26px); }
+.demos .aside dl, .demos .aside dd { margin: 0; }
+.demos .aside dt { margin-top: 10px; font-weight: 750; }
+.demos .aside dd { color: var(--muted); font-size: .91rem; }
+
+.graph-slide { padding-top: clamp(23px, 3.15vw, 48px); padding-bottom: clamp(23px, 3.15vw, 48px); }
+.graph-slide .slide-head { margin-bottom: 18px; }
+.graph-frame { border: 1px solid var(--line); border-radius: 9px; background: #f8faf8; overflow-x: auto; }
+.graph-frame svg { display: block; width: 100%; height: auto; min-width: 730px; margin-inline: auto; font-family: inherit; }
+.graph-frame .lane-bg { fill: #eef4ef; stroke: #d5e3da; }
+.graph-frame .lane-name { fill: #36594c; font-size: 16px; font-weight: 750; }
+.graph-frame .box { fill: #fff; stroke: #a5bbb1; stroke-width: 1.4; }
+.graph-frame .store .box { fill: #e7f3ef; stroke: #7ab09f; }
+.graph-frame .notice .box { fill: #fff7ed; stroke: #c98b54; }
+.graph-frame .node-title { fill: var(--ink); font-size: 17px; font-weight: 750; }
+.graph-frame .node-data { fill: #405a51; font-size: 13.3px; }
+.graph-frame .edge { fill: none; stroke: #627e73; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
+.graph-frame .guard {
+  fill: #6b3817;
+  font-weight: 750;
+  font-size: 13.4px;
+  paint-order: stroke;
+  stroke: #f8faf8;
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+.graph-frame .mark { fill: #27483d; stroke: #27483d; stroke-width: 1.55; }
+.graph-frame .end-ring { fill: #f8faf8; }
+.graph-frame .diamond { fill: #fff; stroke: #36594c; stroke-width: 1.6; }
+.graph-frame .edge.current { stroke: var(--green); stroke-width: 3; }
+.graph-frame.is-playing .edge.current { stroke-dasharray: 7 6; animation: signal 1.3s linear infinite; }
+.graph-frame .node.current .box, .graph-frame .node.current .diamond { fill: #d8f0e3; stroke: var(--green); stroke-width: 2.2; }
+.graph-frame .node.current .mark:not(.end-ring) { fill: var(--green); stroke: var(--green); }
+.graph-frame .node.current .end-ring { stroke: var(--green); }
+.graph-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin-top: 12px; }
+.graph-controls .focus-text { flex: 1; min-width: 190px; color: var(--muted); font-size: .91rem; }
+.graph-controls .focus-index { color: var(--green); font: 700 .85rem var(--mono); }
+.graph-scroll { display: none; }
+
+.data-layout { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(0, .8fr); gap: clamp(18px, 3vw, 38px); }
+.data-exhibit { min-width: 0; background: var(--dark); color: #effaf3; padding: clamp(14px, 2.4vw, 28px); border-radius: 10px; }
+.endpoint { color: #c8f0dc; overflow-wrap: anywhere; border-bottom: 1px solid #496b60; padding-bottom: 9px; }
+.payload { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 13px; }
+.payload h3 { color: #c8f0dc; font-size: .82rem; margin-bottom: 8px; }
+.payload pre { font-size: clamp(.73rem, 1.05vw, .95rem); line-height: 1.52; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.data-note { border-top: 2px solid var(--green); padding: 12px 0; }
+.data-note h3 { font-size: 1.18rem; margin-bottom: 8px; }
+.data-note p { color: var(--muted); font-size: .94rem; }
+.notes { width: min(calc(100% - 24px), 640px); border: 1px solid var(--line); border-radius: 12px; padding: 24px; color: var(--ink); }
+.notes::backdrop { background: #102f2899; }
+.notes header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.notes p { margin: 13px 0; }
+.notes .note-slide { color: var(--green); font-weight: 750; }
+.notes .note-source { font-size: .82rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 12px; }
+.no-script { padding: 12px; text-align: center; }
+
+@media screen and (min-width: 851px) and (max-height: 800px) {
+  .stage { padding-block: 13px; }
+  .cover { padding-block: 32px; }
+  .slide:not(.cover) { padding-block: 26px; }
+  .slide.flow-slide { padding-block: 23px; }
+  .flow-slide .slide-head { margin-bottom: 13px; }
+  .flow-map { min-height: clamp(187px, calc(100svh - 415px), 252px); }
+  .slide-head { margin-bottom: 18px; }
+  .slide.graph-slide { padding-block: 18px; }
+  .graph-slide .slide-head { margin-bottom: 14px; }
+  .graph-controls { margin-top: 8px; }
+  .graph-frame svg {
+    width: auto;
+    height: clamp(250px, calc(100svh - 374px), 410px);
+    max-width: 100%;
+    min-width: 0;
+  }
+  .data-exhibit { padding-block: 15px; }
+  .payload pre { line-height: 1.42; }
+}
+@media (max-width: 850px) {
+  .arch { grid-template-columns: minmax(0, 1fr) 41px minmax(0, 1fr) 61px minmax(0, 1.1fr); }
+  .graph-scroll { display: block; margin-top: 7px; }
+}
+@media (max-width: 680px) {
+  .stage { display: block; }
+  .slide { min-height: 0; padding: 22px; }
+  .top, .bottom { gap: 8px; }
+  .top strong, .key-hint { display: none; }
+  .top .toolbar { width: 100%; }
+  select.ui { min-width: 0; flex: 1; }
+  .ui { min-height: 40px; padding: 6px 9px; font-size: .8rem; }
+  .cover { padding: 21px; }
+  .cover h1 { font-size: clamp(1.72rem, 7.8vw, 2.7rem); }
+  .cover .start { padding: 6px 8px; }
+  .cover-map { grid-template-columns: minmax(0, 1fr); }
+  .cover-zone { grid-template: auto auto / minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+  .cover-zone svg { grid-column: 2; grid-row: 1 / span 2; }
+  .cover-components { grid-column: 1; grid-row: 2; justify-content: start; padding-top: 7px; }
+  .cover-wire { grid-template: auto / minmax(0, 1fr) 32px minmax(0, 1fr); gap: 7px; min-height: 42px; }
+  .cover-wire strong { justify-self: end; }
+  .cover-wire small { align-self: center; justify-self: start; text-align: left; }
+  .cover-track { width: 25px; transform: rotate(90deg); }
+  .demos, .data-layout, .queue-layout { grid-template-columns: 1fr; gap: 16px; }
+  .flow-slide .dek { display: none; }
+  .flow-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .flow-steps li { font-size: .79rem; }
+  .flow-controls { grid-row: 2; }
+  .flow-detail { flex-basis: 100%; }
+  .flow-map {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 36px auto 36px auto 36px auto;
+    padding: 10px;
+  }
+  .flow-node, .flow-connection { grid-column: 1; grid-row: var(--slot); }
+  .flow-zone { grid-column: 1; }
+  .flow-external { grid-row: 3; }
+  .flow-internal { grid-row: 5 / 8; }
+  .flow-zone { padding: 4px 9px; font-size: .76rem; }
+  .flow-node { grid-template-columns: 42px minmax(0, 1fr); justify-items: start; text-align: left; gap: 1px 7px; margin: 4px 6px; padding-block: 6px; }
+  .flow-node svg { grid-row: 1 / 3; align-self: center; justify-self: center; margin: 0; }
+  .flow-node:is([data-node="api"], [data-node="agent"]) { margin-top: 24px; }
+  .flow-connection { display: grid; grid-template-columns: 1fr 12px 1fr; align-items: center; justify-items: center; margin: 0; }
+  .flow-connection-label { grid-column: 3; grid-row: 1; justify-self: start; margin: 0 0 0 8px; }
+  .flow-line { grid-column: 2; grid-row: 1; width: 2px; height: 26px; }
+  .flow-line::before { top: 0; left: -3px; transform: rotate(-45deg); }
+  .flow-line::after { inset: auto auto 0 -3px; transform: rotate(135deg); }
+  .arch { grid-template-columns: 1fr; gap: 7px; }
+  .arch-arrow .direction { display: inline-block; transform: rotate(90deg); }
+  .arch-arrow small { display: inline; margin-left: 6px; }
+  .graph-controls .focus-text { flex-basis: 100%; }
+  .payload { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@page { size: A4 landscape; margin: 9mm; }
+@media print {
+  body { background: #fff; }
+  .shell, .stage { display: block; padding: 0; }
+  .top, .bottom, .notes, .graph-controls, .graph-scroll, .cover .start, .choices,
+  .flow-controls, .flow-packet, .data-layout { display: none !important; }
+  .print-only { display: block; }
+  .slide, .slide[hidden] {
+    display: block !important;
+    width: 100%;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    padding: 12mm;
+    box-shadow: none;
+    break-inside: avoid;
+    break-after: page;
+    print-color-adjust: exact;
+    animation: none;
+  }
+  .slide:last-child { break-after: auto; }
+  .cover, .cover[hidden] { display: grid !important; padding: 12mm; min-height: 167mm; }
+  .slide-head { margin-bottom: 6mm; }
+  .flow-node.is-moving { outline: none; }
+  .graph-frame { overflow: visible; }
+  .graph-frame svg { min-width: 0; }
+  .graph-frame .edge.current { stroke: #627e73; stroke-width: 1.65; stroke-dasharray: none; }
+  .graph-frame .node.current .box, .graph-frame .node.current .diamond { stroke-width: 1.4; }
+  .arch { grid-template-columns: minmax(0, 1fr) 62px minmax(0, 1fr) 72px minmax(0, 1.1fr); }
+  .api-print { width: 100%; border-collapse: collapse; font-size: .88rem; }
+  .api-print caption { margin-bottom: 8px; text-align: left; }
+  .api-print th, .api-print td { text-align: left; vertical-align: top; padding: 8px 7px; border-bottom: 1px solid var(--line); }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <strong class="wordmark">MobileKiosk</strong>
+    <div class="toolbar">
+      <label for="chapter" class="key-hint">목차</label>
+      <select id="chapter" class="ui" aria-label="슬라이드 선택"></select>
+      <button id="notes-open" class="ui" type="button" aria-haspopup="dialog">발표자 메모</button>
+      <button id="fullscreen" class="ui" type="button">전체 화면</button>
+    </div>
+  </header>
+  <main class="stage" id="stage" aria-label="MobileKiosk 발표자료">
+    <section id="intro" class="slide cover" data-title="표지" aria-labelledby="title-cover">
+      <div class="cover-copy">
+        <div>
+          <p class="project-name">MobileKiosk</p>
+          <h1 id="title-cover">모바일 예약 접수</h1>
+        </div>
+        <button class="ui start" type="button" data-next>발표 시작 <span aria-hidden="true">→</span></button>
+      </div>
+      <figure class="cover-map" aria-label="환자 휴대폰에서 외부 중앙 서버를 거쳐 병원 내부망의 iPlus DB로 접수하는 구조">
+        <div class="cover-zone">
+          <header><h2>환자 휴대폰</h2><p class="cover-zone-caption">병원 QR로 접수 화면 열기</p></header>
+          <svg viewBox="0 0 280 166" fill="none" aria-hidden="true">
+            <path d="M24 138h225" stroke="#507a6d" stroke-width="1.5"/>
+            <path d="M34 112h68l12 26H22l12-26Z" fill="#2a6053" stroke="#5f9c89" stroke-width="1.5"/>
+            <rect x="35" y="38" width="67" height="80" rx="6" fill="#377869" stroke="#8cc7b4" stroke-width="1.5"/>
+            <rect x="43" y="43" width="64" height="70" rx="5" fill="#d2f6e7"/>
+            <path d="M54 54h15v15H54zm26 0h15v15H80zM54 80h15v15H54zm24 3h8v12h-8zm10-9h7v7h-7zm2 15h5v6h-5z" fill="#1c5144"/>
+            <path d="M112 60 152 46v70l-40-20" fill="#a4f6cc23" stroke="#a4f6cc" stroke-dasharray="4 5" stroke-linecap="round"/>
+            <rect x="148" y="18" width="88" height="136" rx="14" fill="#225046" stroke="#72ab99" stroke-width="2"/>
+            <rect x="154" y="16" width="80" height="135" rx="13" fill="#142e28" stroke="#b4e9d2" stroke-width="2"/>
+            <rect x="161" y="28" width="66" height="108" rx="7" fill="#30715f"/>
+            <path d="M184 23h19m-19 121h19" stroke="#8cc7b4" stroke-width="2" stroke-linecap="round"/>
+            <path d="M172 62v-9h9m35 9v-9h-9m-35 26v9h9m35-9v9h-9" stroke="#e2fff0" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M184 61h8v8h-8zm13 0h8v8h-8zm-13 13h8v8h-8zm13 0h8v8h-8z" fill="#a9edc7"/>
+            <rect x="172" y="106" width="44" height="12" rx="6" fill="#b3f1d0"/>
+          </svg>
+          <p class="cover-components">모바일 웹 브라우저</p>
+        </div>
+        <div class="cover-wire">
+          <strong>HTTPS</strong>
+          <span class="cover-track" aria-hidden="true"><i></i></span>
+          <small>웹 요청</small>
+        </div>
+        <div class="cover-zone">
+          <header><h2>외부망</h2><p class="cover-zone-caption">공통 화면과 중앙 중계 서버</p></header>
+          <svg viewBox="0 0 280 166" fill="none" aria-hidden="true">
+            <path d="M20 136h243" stroke="#507a6d" stroke-width="1.5"/>
+            <path d="M69 56h-8a15 15 0 0 1-1-30 21 21 0 0 1 38-8 15 15 0 0 1 14 10 14 14 0 0 1 0 28H69Z" fill="#315f54" stroke="#6ea191" stroke-width="1.7"/>
+            <path d="M73 42h20m-10-7v14" stroke="#a7d7c5" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="m67 68 22-12h113l20 12v66l-20 12H68V68Z" fill="#214c41" stroke="#669e8b" stroke-width="1.8"/>
+            <path d="M202 69v76l20-12V68l-20 1Z" fill="#255c4c"/>
+            <path d="m202 70 20-2-20-12H89L67 69h135Z" fill="#4b8b76" stroke="#86bda9" stroke-width="1.5"/>
+            <rect x="67" y="69" width="136" height="76" rx="7" fill="#1e453b" stroke="#aedac9" stroke-width="1.7"/>
+            <rect x="77" y="79" width="115" height="22" rx="4" fill="#347162" stroke="#71a996"/>
+            <rect x="77" y="111" width="115" height="22" rx="4" fill="#347162" stroke="#71a996"/>
+            <path d="M88 90h37m-37 32h37" stroke="#b3e1d0" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="165" cy="90" r="2.5" fill="#d0ffe4"/><circle cx="179" cy="90" r="2.5" fill="#8ce3ba"/>
+            <circle cx="165" cy="122" r="2.5" fill="#d0ffe4"/><circle cx="179" cy="122" r="2.5" fill="#8ce3ba"/>
+          </svg>
+          <p class="cover-components">Nginx <span aria-hidden="true">→</span> 중앙 API</p>
+        </div>
+        <div class="cover-wire cover-relay">
+          <strong>WebSocket</strong>
+          <span class="cover-track" aria-hidden="true"><i></i></span>
+          <small>Agent에서<br>연결 시작</small>
+        </div>
+        <div class="cover-zone cover-internal">
+          <header><h2>병원 내부망</h2><p class="cover-zone-caption">환자 조회 및 접수 기록</p></header>
+          <svg viewBox="0 0 280 166" fill="none" aria-hidden="true">
+            <path d="M19 148h244" stroke="#74a895" stroke-width="1.5"/>
+            <path d="m230 49 23 14v85h-23V49Z" fill="#275747" stroke="#75aa97" stroke-width="1.5"/>
+            <path d="M36 57h61V25h83v32h50v91H36V57Z" fill="#296454" stroke="#a2d1be" stroke-width="1.7" stroke-linejoin="round"/>
+            <path d="M97 25h83l19 13v19h-19V25" fill="#438675" stroke="#8dbfae" stroke-width="1.5" stroke-linejoin="round"/>
+            <rect x="111" y="35" width="54" height="26" rx="5" fill="#80b8a4"/>
+            <path d="M128 44h6v-6h8v6h6v8h-6v6h-8v-6h-6z" fill="#e5fff1"/>
+            <path d="M47 69h16m9 0h16m101 0h13m10 0h9" stroke="#a2d1be" stroke-width="4" stroke-linecap="round"/>
+            <rect x="47" y="83" width="170" height="58" rx="7" fill="#163e33" stroke="#86bca9"/>
+            <rect x="59" y="93" width="49" height="29" rx="4" fill="#377b67" stroke="#c0e5d5" stroke-width="1.4"/>
+            <path d="M82 122v7m-11 0h23m-27-26h20" stroke="#c0e5d5" stroke-width="1.5" stroke-linecap="round"/>
+            <path d="M117 109h39m-35-4-4 4 4 4m31-8 4 4-4 4" stroke="#91d5bc" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M170 100v24c0 7 31 7 31 0v-24" fill="#377b67" stroke="#c0e5d5" stroke-width="1.4"/>
+            <ellipse cx="185.5" cy="100" rx="15.5" ry="5.5" fill="#71b6a0" stroke="#c0e5d5" stroke-width="1.4"/>
+            <path d="M170 111c0 7 31 7 31 0m-31 7c0 7 31 7 31 0" stroke="#c0e5d5" stroke-width="1.2"/>
+          </svg>
+          <p class="cover-components">원내 Agent <span aria-hidden="true">↔</span> iPlus DB</p>
+        </div>
+      </figure>
+    </section>
+
+    <section id="journey" class="slide flow-slide" hidden data-title="예약 접수 데이터 흐름" aria-labelledby="title-use">
+      <header class="slide-head">
+        <h2 id="title-use">예약 접수 데이터 흐름</h2>
+        <p class="dek">오른쪽 방향키로 다음 경로를 재생하고, 왼쪽 방향키로 이전 단계로 돌아갑니다.</p>
+      </header>
+      <div class="flow-content">
+        <ol class="flow-steps" id="flow-steps" aria-label="예약 접수 단계"></ol>
+        <div class="flow-map" id="flow-map" role="group" aria-label="환자 휴대폰, 외부망의 중앙 API, 병원 내부망의 Agent와 iPlus DB">
+          <div class="flow-zone flow-external" aria-hidden="true">외부망</div>
+          <div class="flow-zone flow-internal" aria-hidden="true">병원 내부망</div>
+          <div class="flow-node" data-node="phone" style="--slot:1">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <rect x="13" y="4" width="22" height="40" rx="5"/><path d="M21 9h6m-6 30h6M19 21v-4h4m6 4v-4h-4m-6 7v4h4m6-4v4h-4"/>
+            </svg>
+            <h3>환자 휴대폰</h3><p>QR 접수 화면</p>
+          </div>
+          <div class="flow-connection" style="--slot:2"><span class="flow-connection-label">HTTPS</span><span class="flow-line" aria-hidden="true"></span></div>
+          <div class="flow-node" data-node="api" style="--slot:3">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <rect x="6" y="8" width="36" height="13" rx="3"/><rect x="6" y="27" width="36" height="13" rx="3"/><path d="M12 15h10m-10 19h10m10-19h4m-4 19h4"/>
+            </svg>
+            <h3>중앙 API</h3><p>병원 설정과 요청 중계</p>
+          </div>
+          <div class="flow-connection" style="--slot:4"><span class="flow-connection-label">WebSocket</span><span class="flow-line" aria-hidden="true"></span></div>
+          <div class="flow-node" data-node="agent" style="--slot:5">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="5" y="7" width="38" height="28" rx="4"/><path d="M24 35v7m-8 0h16m-14-26 5 5-5 5m9 0h6"/>
+            </svg>
+            <h3>원내 Agent</h3><p>환자 조회와 접수 처리</p>
+          </div>
+          <div class="flow-connection" style="--slot:6"><span class="flow-connection-label">SQL</span><span class="flow-line" aria-hidden="true"></span></div>
+          <div class="flow-node" data-node="db" style="--slot:7">
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <ellipse cx="24" cy="11" rx="15" ry="6"/><path d="M9 11v26c0 3 7 6 15 6s15-3 15-6V11M9 24c0 3 7 6 15 6s15-3 15-6"/>
+            </svg>
+            <h3>iPlus DB</h3><p>환자와 접수 데이터</p>
+          </div>
+          <div class="flow-packet" id="flow-packet" aria-hidden="true" hidden></div>
+        </div>
+        <div class="flow-controls" role="group" aria-label="데이터 흐름 단계 이동">
+          <button class="ui" id="flow-previous" type="button">이전 단계</button>
+          <button class="ui primary" id="flow-next" type="button">다음 단계</button>
+          <span class="flow-index" id="flow-index" aria-hidden="true"></span>
+          <p class="flow-detail" id="flow-detail" aria-live="polite" aria-atomic="true"></p>
+        </div>
+      </div>
+    </section>
+
+    <section id="system" class="slide" hidden data-title="병원별 시스템 연결" aria-labelledby="title-arch">
+      <header class="slide-head">
+        <h2 id="title-arch">같은 화면에서 병원별로 접수를 연결합니다</h2>
+        <p class="dek">중앙 API는 QR의 요양기관번호(<code>ykiho</code>)로 해당 병원의 설정을 제공하고 원내 Agent를 선택합니다.</p>
+      </header>
+      <div class="choices" id="hospital-choices" role="group" aria-label="연결할 예시 병원"></div>
+      <div class="arch" id="architecture" aria-label="모바일 브라우저와 중앙 서버, 병원별 Agent의 연결">
+        <div class="arch-block"><h3>환자 휴대폰</h3><p>병원 QR로 접수 화면을 엽니다.</p><b><code id="arch-input"></code></b></div>
+        <div class="arch-arrow" aria-hidden="true"><span class="direction">→</span><small>HTTPS</small></div>
+        <div class="arch-block"><h3>중앙 서버</h3><p>Nginx에서 공통 화면을 제공하고 중앙 API에서 병원별 설정을 읽습니다.</p><b>기관별 설정 JSON</b></div>
+        <div class="arch-arrow" aria-hidden="true"><span class="direction">⇄</span><small>WebSocket</small></div>
+        <div class="hospital-list" id="hospital-list"></div>
+      </div>
+      <p class="route-result" id="route-result" aria-live="polite"></p>
+    </section>
+
+    <section id="queue" class="slide" hidden data-title="발급 번호와 대기 순서" aria-labelledby="title-queue">
+      <header class="slide-head">
+        <h2 id="title-queue">대기번호는 접수 시, 순서는 조회 시 결정됩니다</h2>
+        <p class="dek">같은 진료 항목에서 앞선 두 건이 대기 중인 예시입니다.</p>
+      </header>
+      <div class="queue-layout">
+        <div class="ticket"><p>접수 시 발급한 대기번호</p><strong>7번</strong><small>접수 완료 화면과 진행상태 화면에 표시</small></div>
+        <div class="queue-order">
+          <p>조회 시점의 대기 순서</p>
+          <strong>3번째</strong>
+          <h3>같은 진료 항목의 대기 열</h3>
+          <ol class="queue-line"><li>앞선 대기 1</li><li>앞선 대기 2</li><li>내 접수 7번</li></ol>
+          <p class="caption">진행상태 화면은 20초마다 다시 조회합니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo" class="slide" hidden data-title="프로토타입 시연" aria-labelledby="title-demo">
+      <header class="slide-head">
+        <h2 id="title-demo">병원 설정 변경부터 대기 조회까지</h2>
+        <p class="dek">같은 병원에서 관리자 화면의 변경 사항이 환자 접수에 어떻게 반영되는지 보여줍니다.</p>
+      </header>
+      <div class="demos">
+        <div>
+          <h3>정상 접수 시연</h3>
+          <ol class="demo-steps">
+            <li><span class="num">01</span><div><strong>병원 설정에서 사전문진 문구를 바꾸고 저장</strong><p>사전문진이 켜진 시연용 병원에서 진행합니다.</p></div></li>
+            <li><span class="num">02</span><div><strong>같은 병원 QR을 스캔하고 환자를 조회</strong><p>병원명을 확인하고 시연용 휴대폰번호로 기존 환자를 찾습니다.</p></div></li>
+            <li><span class="num">03</span><div><strong>바뀐 문진 항목을 선택하고 접수</strong><p>접수 완료 화면에서 발급 대기번호를 확인합니다.</p></div></li>
+            <li><span class="num">04</span><div><strong>‘내 진행상태 확인하기’ 선택</strong><p>발급 대기번호와 현재 대기 순서가 각각 표시됩니다.</p></div></li>
+          </ol>
+        </div>
+        <aside class="aside">
+          <h3>예외 흐름</h3>
+          <dl>
+            <dt>당일 중복 접수</dt><dd>같은 환자로 다시 제출하면 해당 화면에 중복 안내가 나타납니다.</dd>
+            <dt>조회 결과 없음</dt><dd>원내 데스크에서 접수하라는 안내가 나타납니다.</dd>
+          </dl>
+        </aside>
+      </div>
+    </section>
+
+    <section id="settings" class="slide graph-slide" hidden data-appendix data-title="병원 설정 UML" aria-labelledby="title-settings">
+      <header class="slide-head">
+        <p class="section-name">기술 부록</p>
+        <h2 id="title-settings">병원별 설정을 저장하고 QR 진입 시 적용합니다</h2>
+        <p class="dek">원내 Agent 연결, 관리자 설정 저장, 환자 QR 접속은 각각 별도로 시작합니다.</p>
+      </header>
+      <div class="graph-frame" id="frame-settings" tabindex="0" role="region" aria-label="병원 설정 UML"></div>
+      <p class="graph-scroll caption">작은 화면에서는 좌우로 스크롤해 다이어그램을 볼 수 있습니다.</p>
+      <div class="graph-controls" id="controls-settings"></div>
+    </section>
+
+    <section id="patients" class="slide graph-slide" hidden data-appendix data-title="환자 조회 UML" aria-labelledby="title-patients">
+      <header class="slide-head">
+        <p class="section-name">기술 부록</p>
+        <h2 id="title-patients">환자 조회 결과에 따라 화면을 분기합니다</h2>
+        <p class="dek">0명이면 방문 안내, 1명이면 정보 확인, 2명 이상이면 환자 선택 화면을 표시합니다.</p>
+      </header>
+      <div class="graph-frame" id="frame-patients" tabindex="0" role="region" aria-label="환자 조회 UML"></div>
+      <p class="graph-scroll caption">작은 화면에서는 좌우로 스크롤해 다이어그램을 볼 수 있습니다.</p>
+      <div class="graph-controls" id="controls-patients"></div>
+    </section>
+
+    <section id="receipt" class="slide graph-slide" hidden data-appendix data-title="접수와 대기 UML" aria-labelledby="title-receipt">
+      <header class="slide-head">
+        <p class="section-name">기술 부록</p>
+        <h2 id="title-receipt">당일 중복을 확인한 뒤 접수를 저장합니다</h2>
+        <p class="dek">새 접수에 사전문진 메모가 있으면 접수 기록과 함께 저장합니다.</p>
+      </header>
+      <div class="graph-frame" id="frame-receipt" tabindex="0" role="region" aria-label="접수와 대기 UML"></div>
+      <p class="graph-scroll caption">작은 화면에서는 좌우로 스크롤해 다이어그램을 볼 수 있습니다.</p>
+      <div class="graph-controls" id="controls-receipt"></div>
+    </section>
+
+    <section id="api" class="slide" hidden data-appendix data-title="API와 UNTACT" aria-labelledby="title-data">
+      <header class="slide-head">
+        <p class="section-name">기술 부록</p>
+        <h2 id="title-data">기관별 API 요청과 주요 응답 필드</h2>
+        <p class="dek">예시 요양기관번호 <code>12345678</code>을 사용한 발췌 예시입니다.</p>
+      </header>
+      <div class="choices" id="api-choices" role="group" aria-label="API 예제 선택"></div>
+      <div class="data-layout">
+        <div class="data-exhibit" aria-live="polite">
+          <div class="endpoint"><code id="api-endpoint"></code></div>
+          <div class="payload">
+            <section><h3>요청 주요 필드</h3><pre id="api-request"></pre></section>
+            <section><h3>응답 주요 필드</h3><pre id="api-response"></pre></section>
+          </div>
+        </div>
+        <aside class="data-note"><h3 id="api-note-title"></h3><p id="api-note"></p></aside>
+      </div>
+      <div class="print-only">
+        <table class="api-print">
+          <caption>공통 경로 <code>/api/hospitals/{ykiho}</code></caption>
+          <thead><tr><th scope="col">단계</th><th scope="col">메서드와 경로</th><th scope="col">주요 동작</th></tr></thead>
+          <tbody id="api-print"></tbody>
+        </table>
+      </div>
+      <p class="slide-source"><a href="../docs/api-specification.md">API 명세서</a><a href="../docs/untact-table-specification.md">UNTACT 테이블 명세서</a></p>
+    </section>
+  </main>
+  <footer class="bottom">
+    <span class="slide-count" id="slide-count" aria-live="polite"></span>
+    <div class="progress" aria-hidden="true"><span id="progress"></span></div>
+    <span class="key-hint" id="keyboard-hint">← / → 슬라이드 이동</span>
+    <nav class="navigation" aria-label="슬라이드 이동">
+      <button id="previous" class="ui" type="button">← 이전</button>
+      <button id="next" class="ui primary" type="button">다음 →</button>
+    </nav>
+  </footer>
+</div>
+<dialog id="notes" class="notes" aria-labelledby="notes-title">
+  <header><h2 id="notes-title">발표자 메모</h2><form method="dialog"><button class="ui" type="submit">닫기</button></form></header>
+  <p class="note-slide" id="note-slide"></p>
+  <p id="note-copy"></p>
+  <p class="note-source" id="note-source"></p>
+</dialog>
+<noscript><p class="no-script">슬라이드 이동과 다이어그램 재생에는 JavaScript가 필요합니다.</p></noscript>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const slides = Array.from(document.querySelectorAll('.slide'));
+let slideIndex = 0;
+let stopGraph = () => {};
+
+const notes = {
+  intro: ['왼쪽의 환자 휴대폰부터 오른쪽의 병원 내부망까지 접수 요청의 경로를 따라갑니다. 휴대폰은 외부 서버에 HTTPS로 접속합니다. 원내 Agent가 먼저 WebSocket 연결을 열면 중앙 API가 그 연결로 요청을 전달하고, Agent가 iPlus DB에 접수를 기록합니다.', '멀티 병원 모바일 키오스크 구성도, MobileKiosk API 명세서'],
+  journey: ['문진을 사용하는 병원의 정상 접수를 예로 듭니다. 오른쪽 방향키로 요청과 응답을 한 단계씩 따라갑니다. 접수 시 발급한 대기번호와 진행상태를 조회할 때 계산한 대기 순서를 각각 짚습니다. 슬라이드 이동에는 하단 이전·다음 버튼을 사용합니다.', 'MobileReceipt.tsx, MobileWaiting.tsx, MobileKiosk API 명세서'],
+  system: ['예시 병원 A에서 B로 선택을 바꿔 QR의 기관번호와 연결할 Agent가 함께 바뀌는 것을 보여줍니다. Agent가 WebSocket 연결을 먼저 열고, 중앙 API는 그 연결로 요청을 중계합니다.', '멀티 병원 모바일 키오스크 구성도, MobileKiosk API 명세서'],
+  queue: ['두 숫자를 환자 화면에서 각각 짚습니다. 접수 응답의 waitingNum과 진행상태 응답의 waitNo는 7번입니다. 앞선 대기 건이 줄면 다음 조회에서 waitingOrder가 달라집니다.', 'MobileKiosk API 명세서, UNTACT 테이블 명세서, MobileWaiting.tsx'],
+  demo: ['프로토타입으로 전환하기 전에 문진이 켜진 예시 병원, 접수 가능 시간, 원내 Agent 연결을 확인합니다. 아직 당일 접수하지 않은 시연 환자와 조회 결과가 없는 시연용 번호를 준비합니다. 정상 접수 직후 같은 환자로 다시 제출해 중복 안내를 보여줍니다.', 'MobileSettings.tsx, MobileReceipt.tsx, MobileWaiting.tsx'],
+  settings: ['Agent 승인 상태와 병원 환경설정은 별도 파일로 관리합니다. 병원 설정 파일이 아직 없으면 조회에 기본값을 반환합니다. 관리자가 설정을 저장할 때 파일을 생성하거나 갱신합니다.', 'HospitalController.cs, HospitalSettingsService.cs, HospitalRegistryService.cs'],
+  patients: ['환자명과 생년월일은 중앙 API가 마스킹합니다. 사용자가 환자를 고르면 제출할 때 차트번호로 해당 환자를 다시 찾습니다.', 'MobileKiosk API 명세서, HospitalRelayController.cs'],
+  receipt: ['중복 기준은 원내 병원 코드, 한국 기준 접수일, 환자 차트번호가 같은 미취소 기록입니다. 중복이면 새 접수와 문진 기록을 쓰지 않습니다. 새 접수에 문진 메모가 있으면 UNTACT와 EMRDATA를 같은 트랜잭션에서 저장합니다.', 'UNTACT 테이블 명세서, SqlIplusReceiptRepository.cs'],
+  api: ['접수 응답의 receiptNo는 UNTACT_ID입니다. 발급 대기번호는 접수 응답에서 문자열, 진행상태 응답에서 정수로 내려옵니다. 설정 저장에 필요한 전체 필드와 조건부 PIN은 API 명세에서 확인할 수 있습니다.', 'docs/api-specification.md, docs/untact-table-specification.md']
+};
+
+function showSlide(index) {
+  const target = Math.max(0, Math.min(index, slides.length - 1));
+  if (target !== slideIndex) {
+    stopGraph();
+    if (slides[slideIndex].id === 'journey') stopFlow();
+  }
+  slideIndex = target;
+  slides.forEach((slide, i) => {
+    slide.hidden = i !== target;
+    slide.classList.remove('enter');
+  });
+  void slides[target].offsetWidth;
+  slides[target].classList.add('enter');
+  $('chapter').value = String(target);
+  $('slide-count').textContent = `${target + 1} / ${slides.length}`;
+  $('progress').style.width = `${(target + 1) / slides.length * 100}%`;
+  $('previous').disabled = target === 0;
+  $('next').disabled = target === slides.length - 1;
+  $('next').textContent = slides[target + 1]?.hasAttribute('data-appendix') && !slides[target].hasAttribute('data-appendix') ? '기술 부록 →' : '다음 →';
+  $('keyboard-hint').textContent = slides[target].id === 'journey' ? '← / → 데이터 단계 이동' : '← / → 슬라이드 이동';
+  window.scrollTo(0, 0);
+}
+
+const chapterGroups = ['발표 본문', '기술 부록'].map(label => {
+  const group = document.createElement('optgroup');
+  group.label = label;
+  $('chapter').append(group);
+  return group;
+});
+slides.forEach((slide, index) => {
+  const group = chapterGroups[slide.hasAttribute('data-appendix') ? 1 : 0];
+  group.append(new Option(slide.dataset.title, String(index)));
+});
+$('chapter').addEventListener('change', event => showSlide(Number(event.target.value)));
+$('previous').addEventListener('click', () => showSlide(slideIndex - 1));
+$('next').addEventListener('click', () => showSlide(slideIndex + 1));
+document.querySelector('[data-next]').addEventListener('click', () => {
+  showSlide(1);
+  $('next').focus();
+});
+$('notes-open').addEventListener('click', () => {
+  const slide = slides[slideIndex];
+  const [copy, source] = notes[slide.id];
+  $('note-slide').textContent = slide.dataset.title;
+  $('note-copy').textContent = copy;
+  $('note-source').textContent = source;
+  $('notes').showModal();
+});
+if (!document.fullscreenEnabled) $('fullscreen').hidden = true;
+$('fullscreen').addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    $('fullscreen').hidden = true;
+  }
+});
+document.addEventListener('fullscreenchange', () => $('fullscreen').textContent = document.fullscreenElement ? '전체 화면 종료' : '전체 화면');
+document.addEventListener('keydown', event => {
+  if (event.altKey || event.ctrlKey || event.metaKey || $('notes').open || event.target.closest('input, select, textarea, .graph-frame')) return;
+  if (slides[slideIndex].id === 'journey' && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault();
+    if (!event.repeat) moveFlow(event.key === 'ArrowRight' ? 1 : -1);
+    return;
+  }
+  const delta = ['ArrowRight', 'PageDown'].includes(event.key) ? 1 : ['ArrowLeft', 'PageUp'].includes(event.key) ? -1 : 0;
+  if (delta) { event.preventDefault(); showSlide(slideIndex + delta); }
+  if (event.key.toLowerCase() === 'n') $('notes-open').click();
+});
+
+function makeChoice(parent, label, callback) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.className = 'ui'; button.textContent = label;
+  button.addEventListener('click', callback); parent.append(button);
+  return button;
+}
+const hospitals = [['예시 병원 A', '12345678'], ['예시 병원 B', '87654321'], ['예시 병원 C', '11223344']];
+const hospitalCards = hospitals.map(([name, number]) => {
+  const card = document.createElement('div'); card.className = 'hospital';
+  const title = document.createElement('strong'); title.textContent = name;
+  const meta = document.createElement('span'); meta.textContent = `${number}  |  원내 Agent와 iPlus DB`;
+  card.append(title, meta); $('hospital-list').append(card); return card;
+});
+const hospitalButtons = hospitals.map(([name], index) => makeChoice($('hospital-choices'), name, () => chooseHospital(index)));
+function chooseHospital(index) {
+  const [name, number] = hospitals[index];
+  hospitalButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
+  hospitalCards.forEach((card, i) => card.classList.toggle('active', i === index));
+  $('arch-input').textContent = `?ykiho=${number}`;
+  $('route-result').textContent = `중앙 API가 ${name}의 Agent를 선택합니다. Agent는 원내 iPlus DB에서 환자를 조회하고 접수를 기록합니다.`;
+  $('architecture').classList.remove('arch-run'); void $('architecture').offsetWidth; $('architecture').classList.add('arch-run');
+}
+chooseHospital(0);
+
+const layouts = {
+  settings: {
+    title: '병원 등록, 문구 저장, QR 접속의 UML 활동 다이어그램', height: 364, laneHeight: 364,
+    phases: ['Agent가 요양기관번호로 연결합니다. 이미 구성된 병원은 키 확인 후 연결하고, 승인형 신규 등록은 승인 대기 상태를 기록합니다.', '병원 설정 화면이 요양기관번호와 문구를 보내면 API가 그 병원의 설정 JSON을 저장합니다.', 'QR로 공통 화면을 받은 브라우저가 병원 설정을 요청하고, API가 해당 병원의 설정을 반환합니다.'],
+    nodes: [
+      ['as',966,81,'', '',0,'start'],['ag',833,81,'Agent 실행 및 연결','WebSocket · ykiho',0],['reg',500,81,'기관 확인 및 연결 처리','신규 승인 대기 별도 기록',0],['ae',359,81,'','',0,'end'],
+      ['es',34,160,'','',1,'start'],['edit',166,160,'사전문진 문구 수정','ykiho + 변경 문구',1],['save',500,160,'병원별 설정 저장','PUT /settings · JSON',1,'store'],['ee',640,160,'','',1,'end'],
+      ['qs',34,238,'','',2,'start'],['qr',166,238,'QR 접속 후 설정 요청','공통 프론트에서 ykiho로 조회',2],['get',500,238,'병원 설정 조회·반환','GET /settings · JSON',2,'store'],['show',166,323,'병원별 화면 표시','병원명, 테마, 사전문진 문구',2],['qe',300,323,'','',2,'end']
+    ],
+    edges: [
+      ['as','ag',0],['ag','reg',0],['reg','ae',0],['es','edit',1],['edit','save',1],['save','ee',1],
+      ['qs','qr',2],['qr','get',2],['get','show',2,'M500 262 V282 H166 V299'],['show','qe',2]
+    ]
+  },
+  patients: {
+    title: '전화번호로 환자를 찾고 조회 건수에 따라 분기하는 UML 활동 다이어그램', height: 383, laneHeight: 178, branchLane: true,
+    phases: ['브라우저는 전화번호를 보내고, API는 QR의 기관번호에 연결된 Agent에 환자 조회를 중계합니다.', 'Agent가 PMCPTNT를 조회합니다. 중앙 API는 이름과 생년월일을 마스킹해 결과를 돌려줍니다.', '0건이면 방문 안내를 표시합니다. 한 명이면 바로 확인하고, 여러 명이면 목록에서 선택합니다.'],
+    nodes: [
+      ['start',34,70,'','',0,'start'],['phone',166,70,'전화번호 입력','POST /patients/search',0],['relay',500,70,'환자 조회 중계','ykiho로 Agent 선택',0],['lookup',833,70,'전화번호로 환자 조회','iPlus · PMCPTNT',1,'store'],
+      ['return',500,144,'조회 결과 반환','chartNo, 마스킹된 이름·생년월일',1],['count',166,144,'','',2,'decision'],
+      ['none',166,248,'신환 방문 안내','병원 방문 후 접수 안내',2,'notice'],['one',500,248,'일치 환자 선택','한 명이면 정보 확인으로 진행',2],['multiple',833,248,'환자 목록 표시','이름·생년월일로 환자 선택',2],
+      ['stop',166,311,'','',2,'end'],['merge',666,305,'','',2,'decision'],['confirm',666,351,'환자 정보 확인','이름, 전화번호, 생년월일',2],['pass',805,351,'','',2,'end']
+    ],
+    labels: [[166,215,'[0명]'],[500,215,'[1명]'],[833,215,'[2명 이상]']],
+    edges: [
+      ['start','phone',0],['phone','relay',0],['relay','lookup',0],['lookup','return',1,'M833 94 V108 H500 V120'],['return','count',1],
+      ['count','none',2,'M166 155 V224'],['count','one',2,'M174 150 V191 H500 V224'],['count','multiple',2,'M171 153 V200 H833 V224'],
+      ['none','stop',2,'M166 272 V303'],['one','merge',2,'M500 272 V305 H655'],['multiple','merge',2,'M833 272 V305 H677'],['merge','confirm',2,'M666 316 V327'],['confirm','pass',2]
+    ]
+  },
+  receipt: {
+    title: '사전문진 제출, 중복 접수 판단, 저장 및 대기 조회의 UML 활동 다이어그램', height: 412, laneHeight: 412,
+    phases: ['프론트가 차트번호와 문진 선택값을 보냅니다. API가 화면의 문진 개정과 선택 문항을 확인한 뒤 중계합니다.', 'Agent가 같은 환자의 오늘 접수를 확인합니다. 취소가 아닌 기록이 있으면 제출 화면에 중복 안내가 표시됩니다.', '기록이 없으면 UNTACT에 접수하고, 새 접수에 문진 메모가 있으면 EMRDATA를 같은 트랜잭션에서 저장합니다.', '완료 화면에서 발급 번호를 확인한 환자가 진행상태 조회를 엽니다. 조회 응답에는 발급 번호와 현재 대기 순서가 함께 들어갑니다.'],
+    nodes: [
+      ['start',34,70,'','',0,'start'],['survey',166,70,'문진 선택 후 접수 제출','chartNo + 선택 문항 ID',0],['validate',500,70,'접수 검증 및 중계','POST /receipt',0],['today',833,70,'당일 동일 환자 조회','UNTACT · 취소 건 제외',1,'store'],
+      ['exists',833,133,'','',1,'decision'],['error',500,133,'중복 응답 반환','HTTP 400',1,'notice'],['warning',166,133,'현재 제출 화면에 안내','오늘 이미 접수된 환자',1,'notice'],['dupEnd',166,171,'','',1,'end'],
+      ['store',833,212,'접수 및 문진 저장','UNTACT · 문진 메모는 EMRDATA',2,'store'],['success',500,212,'접수 결과 반환','receiptNo + waitingNum',2],['complete',166,212,'접수 완료 표시','발급된 대기번호 표시',2],
+      ['tap',166,291,'내 진행상태 확인하기','전화번호로 조회',3],['waiting',500,291,'대기 조회 중계','POST /waiting/status',3],['order',833,291,'대기 상태 조회','UNTACT · WAITNUM 및 앞선 건수',3,'store'],
+      ['display',166,374,'현재 대기 상태 표시','발급 번호, 순서, 호출 안내',3],['finish',303,374,'','',3,'end']
+    ],
+    labels: [[716,120,'[기록 있음]'],[866,165,'[없음]'],[497,336,'API를 통해 waitNo와 waitingOrder 반환']],
+    edges: [
+      ['start','survey',0],['survey','validate',0],['validate','today',0],['today','exists',1,'M833 94 V122'],['exists','error',1],['error','warning',1],['warning','dupEnd',1,'M166 157 V163'],
+      ['exists','store',2,'M833 144 V188'],['store','success',2],['success','complete',2],['complete','tap',3,'M166 236 V267'],['tap','waiting',3],['waiting','order',3],['order','display',3,'M833 315 V343 H166 V350'],['display','finish',3]
+    ]
+  }
+};
+
+const svgNs = 'http://www.w3.org/2000/svg';
+function svgElement(name, attributes = {}, value = '') {
+  const elem = document.createElementNS(svgNs, name);
+  Object.entries(attributes).forEach(([key,item]) => elem.setAttribute(key, item));
+  if (value) elem.textContent = value;
+  return elem;
+}
+
+const flowPhases = [
+  {
+    title: 'QR 접속',
+    detail: '중앙 API가 QR의 요양기관번호로 병원 설정을 불러옵니다.',
+    messages: [
+      { actors: [0, 1], label: '요양기관번호 (ykiho)' },
+      { actors: [1, 0], label: '병원명과 사전문진 설정' }
+    ]
+  },
+  {
+    title: '환자 조회',
+    detail: 'Agent가 등록된 번호로 환자를 찾고, 중앙 API는 이름과 생년월일을 마스킹해 반환합니다.',
+    messages: [
+      { actors: [0, 1, 2, 3], label: '휴대폰번호로 환자 조회', packet: '휴대폰번호' },
+      { actors: [3, 2, 1, 0], label: '환자 조회 결과 반환', packet: ['환자 조회 결과', '환자 조회 결과', '마스킹된 조회 결과'] }
+    ]
+  },
+  {
+    title: '환자 선택',
+    detail: '휴대폰에서 조회된 환자 정보를 확인합니다. 여러 명이 조회되면 해당 환자를 선택합니다.',
+    messages: [
+      { actors: [0], label: '환자 정보 확인', packet: '선택 환자' }
+    ]
+  },
+  {
+    title: '접수 제출',
+    detail: 'Agent가 당일 중복을 확인합니다. 새 접수에 문진 메모가 있으면 접수 기록과 함께 저장합니다.',
+    messages: [
+      { actors: [0, 1, 2], label: '차트번호와 사전문진 선택값', packet: ['차트번호와 문항 ID', '차트번호와 문진 메모'] },
+      { actors: [2, 3], label: '당일 중복 확인 후 접수 저장', packet: '접수 기록' }
+    ]
+  },
+  {
+    title: '접수 완료',
+    detail: '발급 대기번호가 휴대폰으로 돌아와 접수 완료 화면에 표시됩니다.',
+    messages: [
+      { actors: [3, 2, 1, 0], label: '발급 대기번호 반환', packet: '발급 대기번호' }
+    ]
+  },
+  {
+    title: '대기 조회',
+    detail: '진행상태 화면에서 발급 대기번호와 조회 시점의 대기 순서를 확인합니다.',
+    messages: [
+      { actors: [0, 1, 2, 3], label: '휴대폰번호로 진행상태 조회', packet: '휴대폰번호' },
+      { actors: [3, 2, 1, 0], label: '발급 대기번호와 현재 대기 순서' }
+    ]
+  }
+];
+const flowMap = $('flow-map');
+const flowNodes = [...flowMap.querySelectorAll('.flow-node')];
+const flowConnections = [...flowMap.querySelectorAll('.flow-connection')];
+const flowLines = flowConnections.map(connection => connection.querySelector('.flow-line'));
+const flowPacket = $('flow-packet');
+const flowSteps = flowPhases.map(phase => {
+  const step = document.createElement('li');
+  step.textContent = phase.title;
+  $('flow-steps').append(step);
+  return step;
+});
+
+const flowReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let flowIndex = -1;
+let flowRun = 0;
+let flowAnimation = null;
+let flowConnection = null;
+let flowNode = null;
+
+function stopFlow() {
+  flowRun += 1;
+  flowAnimation?.cancel();
+  flowAnimation = null;
+  if (flowConnection) delete flowConnection.dataset.direction;
+  flowConnection = null;
+  flowNode?.classList.remove('is-moving');
+  flowNode = null;
+  flowPacket.hidden = true;
+}
+
+function updateFlow() {
+  const phase = flowPhases[flowIndex];
+  const involvedNodes = new Set();
+  const connectionDirections = flowConnections.map(() => new Set());
+  for (const {actors} of phase?.messages ?? []) {
+    actors.forEach(actor => involvedNodes.add(actor));
+    actors.slice(1).forEach((to, index) => {
+      const from = actors[index];
+      connectionDirections[Math.min(from, to)].add(from < to ? 'forward' : 'backward');
+    });
+  }
+  flowSteps.forEach((step, index) => {
+    if (index === flowIndex) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+  });
+  flowNodes.forEach((node, index) => node.classList.toggle('is-active', involvedNodes.has(index)));
+  flowConnections.forEach((connection, index) => {
+    const directions = connectionDirections[index];
+    connection.classList.toggle('is-active', directions.size > 0);
+    if (directions.size === 1) connection.dataset.flow = [...directions][0];
+    else delete connection.dataset.flow;
+  });
+  $('flow-index').textContent = `${flowIndex + 1} / ${flowPhases.length}`;
+  $('flow-detail').textContent = phase
+    ? `${flowIndex + 1}단계 ${phase.title}. ${phase.detail}`
+    : 'QR 접속부터 대기 조회까지 데이터가 오가는 경로를 확인합니다.';
+  $('flow-previous').disabled = flowIndex < 0;
+  $('flow-next').disabled = flowIndex === flowPhases.length - 1;
+}
+
+function flowPacketPosition(x, y) {
+  const map = flowMap.getBoundingClientRect();
+  const left = Math.max(4, Math.min(x - map.left - flowPacket.offsetWidth / 2, map.width - flowPacket.offsetWidth - 4));
+  return `translate(${left}px, ${y - map.top - flowPacket.offsetHeight / 2}px)`;
+}
+
+function flowPacketFrames(from, to) {
+  if (from === to) {
+    flowNode = flowNodes[from];
+    flowNode.classList.add('is-moving');
+    const node = flowNode.getBoundingClientRect();
+    const x = node.left + node.width / 2;
+    return [
+      {transform: flowPacketPosition(x, node.bottom - 2), opacity: 0},
+      {transform: flowPacketPosition(x, node.bottom - 16), opacity: 1},
+      {transform: flowPacketPosition(x, node.bottom - 16), opacity: 1},
+      {transform: flowPacketPosition(x, node.bottom - 16), opacity: 0}
+    ];
+  }
+  const connectionIndex = Math.min(from, to);
+  const forward = from < to;
+  flowConnection = flowConnections[connectionIndex];
+  flowConnection.dataset.direction = forward ? 'forward' : 'backward';
+  const line = flowLines[connectionIndex].getBoundingClientRect();
+  const path = line.width > line.height
+    ? [[line.left, line.top + line.height / 2], [line.right, line.top + line.height / 2]]
+    : [[line.left + line.width / 2, line.top], [line.left + line.width / 2, line.bottom]];
+  if (!forward) path.reverse();
+  return path.map(([x, y]) => ({transform: flowPacketPosition(x, y)}));
+}
+
+async function playFlow(messages) {
+  const run = flowRun;
+  for (const {actors, label, packet = label} of messages) {
+    const destinations = actors.length === 1 ? actors : actors.slice(1);
+    for (const [index, to] of destinations.entries()) {
+      flowPacket.textContent = Array.isArray(packet) ? packet[index] : packet;
+      flowPacket.hidden = false;
+      const from = actors[index];
+      flowAnimation = flowPacket.animate(flowPacketFrames(from, to), {
+        duration: from === to ? 800 : 560,
+        easing: 'ease-in-out',
+        fill: 'forwards'
+      });
+      try {
+        await flowAnimation.finished;
+      } catch {
+        return;
+      }
+      if (run !== flowRun) return;
+      flowAnimation.cancel();
+      flowAnimation = null;
+      if (flowConnection) delete flowConnection.dataset.direction;
+      flowConnection = null;
+      flowNode?.classList.remove('is-moving');
+      flowNode = null;
+    }
+  }
+  flowPacket.hidden = true;
+}
+
+function moveFlow(delta) {
+  const nextIndex = Math.max(-1, Math.min(flowIndex + delta, flowPhases.length - 1));
+  if (nextIndex === flowIndex) return;
+  stopFlow();
+  flowIndex = nextIndex;
+  updateFlow();
+  if (delta > 0 && !flowReducedMotion.matches) void playFlow(flowPhases[flowIndex].messages);
+}
+
+$('flow-previous').addEventListener('click', () => moveFlow(-1));
+$('flow-next').addEventListener('click', () => moveFlow(1));
+flowReducedMotion.addEventListener('change', stopFlow);
+window.addEventListener('resize', stopFlow);
+updateFlow();
+
+function lineBetween(source, target) {
+  const [,sx,sy,,,,sk = 'action'] = source;
+  const [,tx,ty,,,,tk = 'action'] = target;
+  const half = kind => kind === 'action' || kind === 'store' || kind === 'notice' ? 108 : kind === 'decision' ? 11 : 8;
+  const direction = Math.sign(tx - sx);
+  return `M${sx + half(sk)*direction} ${sy} L${tx - half(tk)*direction} ${ty}`;
+}
+function renderGraph(key, graph) {
+  const picture = svgElement('svg', { viewBox:`0 0 1000 ${graph.height}`, role:'img', 'aria-label':graph.title });
+  picture.append(svgElement('title', {}, graph.title));
+  const defs = svgElement('defs');
+  for (const [variant, shade] of [['normal','#627e73'],['active','#14694f']]) {
+    const marker = svgElement('marker', {id:`${key}-${variant}`, viewBox:'0 0 8 8', refX:7, refY:4, markerWidth:7, markerHeight:7, markerUnits:'userSpaceOnUse', orient:'auto'});
+    marker.append(svgElement('path', {d:'M1 1 L7 4 L1 7', fill:'none', stroke:shade, 'stroke-width':1.5}));
+    defs.append(marker);
+  }
+  picture.append(defs);
+  for (const [i, title] of ['프론트','중앙 API','병원 Agent'].entries()) {
+    picture.append(svgElement('rect', {class:'lane-bg',x:4+i*333,y:4,width:326,height:graph.laneHeight-8,rx:7}));
+    picture.append(svgElement('text', {class:'lane-name',x:166+i*333,y:26,'text-anchor':'middle'}, title));
+  }
+  if (graph.branchLane) {
+    picture.append(svgElement('rect', {class:'lane-bg',x:4,y:183,width:992,height:196,rx:7}));
+    picture.append(svgElement('text', {class:'lane-name',x:30,y:207}, '프론트 분기'));
+  }
+  const nodes = new Map(graph.nodes.map(node => [node[0], node]));
+  const edges = graph.edges.map(([from,to,phase,path]) => {
+    const edge = svgElement('path', {class:'edge', d:path ?? lineBetween(nodes.get(from),nodes.get(to)), 'marker-end':`url(#${key}-normal)`});
+    picture.append(edge); return {edge,phase};
+  });
+  const shapes = graph.nodes.map(([,x,y,title,detail,phase,kind = 'action']) => {
+    const group = svgElement('g', {class:`node ${kind}`});
+    if (kind === 'start' || kind === 'end') {
+      if (kind === 'end') group.append(svgElement('circle', {class:'mark end-ring',cx:x,cy:y,r:8}));
+      group.append(svgElement('circle', {class:'mark',cx:x,cy:y,r:kind === 'start' ? 6 : 4}));
+    } else if (kind === 'decision') {
+      group.append(svgElement('path', {class:'diamond',d:`M${x} ${y-11} L${x+11} ${y} L${x} ${y+11} L${x-11} ${y}Z`}));
+    } else {
+      group.append(svgElement('rect', {class:'box',x:x-108,y:y-24,width:216,height:48,rx:7}));
+      group.append(svgElement('text', {class:'node-title',x,y:y-3,'text-anchor':'middle'}, title));
+      group.append(svgElement('text', {class:'node-data',x,y:y+15,'text-anchor':'middle'}, detail));
+    }
+    picture.append(group); return {group,phase};
+  });
+  for (const [x,y,label] of graph.labels ?? []) picture.append(svgElement('text', {class:'guard',x,y,'text-anchor':'middle'}, label));
+  const frame = $(`frame-${key}`);
+  frame.append(picture);
+
+  let active = 0;
+  let interval = null;
+  const controls = $(`controls-${key}`);
+  const back = makeChoice(controls, '이전 단계', () => { stop(); highlight(active-1); });
+  const forward = makeChoice(controls, '다음 단계', () => { stop(); highlight(active+1); });
+  const play = makeChoice(controls, '흐름 재생', () => {
+    if (interval !== null) { stop(); return; }
+    stopGraph();
+    stopGraph = stop;
+    if (active === graph.phases.length - 1) highlight(0);
+    play.textContent = '재생 일시정지';
+    frame.classList.add('is-playing');
+    interval = window.setInterval(() => {
+      if (active === graph.phases.length - 1) { stop(); return; }
+      highlight(active+1);
+    }, 5200);
+  });
+  const progress = document.createElement('span'); progress.className = 'focus-index';
+  const explanation = document.createElement('p'); explanation.className = 'focus-text'; explanation.setAttribute('aria-live','polite');
+  controls.append(progress, explanation);
+
+  function stop() {
+    if (interval !== null) window.clearInterval(interval);
+    interval = null;
+    play.textContent = '흐름 재생';
+    frame.classList.remove('is-playing');
+  }
+  function highlight(index) {
+    active = Math.max(0, Math.min(index, graph.phases.length-1));
+    for (const {edge,phase} of edges) {
+      edge.classList.toggle('current',phase === active);
+      edge.setAttribute('marker-end', `url(#${key}-${phase === active ? 'active' : 'normal'})`);
+    }
+    for (const {group,phase} of shapes) group.classList.toggle('current',phase === active);
+    explanation.textContent = graph.phases[active];
+    progress.textContent = `${active+1} / ${graph.phases.length}`;
+    back.disabled = active === 0;
+    forward.disabled = active === graph.phases.length-1;
+  }
+  highlight(0);
+}
+Object.entries(layouts).forEach(([key, graph]) => renderGraph(key, graph));
+
+const apiRecords = [
+  { label:'병원 설정', endpoint:'GET /api/hospitals/12345678/settings', request:'경로에 요양기관번호 지정', response:{ykiho:'12345678',hospitalName:'예시 병원 A',questionnaireRevision:'rev-example',isOpenNow:true}, title:'병원별 설정 JSON', note:'API가 요양기관번호로 설정을 읽고 반환합니다. 브라우저가 병원명과 테마, 문진 설정을 공통 화면에 적용합니다.' },
+  { label:'설정 저장', endpoint:'PUT /api/hospitals/12345678/settings', request:{hospitalName:'예시 병원 A',themeColor:'green',openTime:'09:00',closeTime:'17:30',patientType:'EXISTING_ONLY'}, response:{ykiho:'12345678',hospitalName:'예시 병원 A',themeColor:'green',questionnaireRevision:'rev-example'}, title:'요양기관번호별 설정 갱신', note:'API가 기관번호에 해당하는 설정 JSON을 저장합니다. 문진을 편집할 경우 questionnaire도 전송합니다. 관리자 PIN을 설정한 병원은 X-Admin-Pin 헤더가 필요합니다.' },
+  { label:'환자 조회', endpoint:'POST /api/hospitals/12345678/patients/search', request:{phone:'01000000000'}, response:[{chartNo:'EXAMPLE000001',patientName:'예*자',birthDate:'1990-01-**'}], title:'PMCPTNT 조회 결과', note:'전화번호가 일치하는 기존 환자를 Agent가 조회합니다. API가 이름과 생년월일을 마스킹해 돌려줍니다.' },
+  { label:'접수 저장', endpoint:'POST /api/hospitals/12345678/receipt', request:{chartNo:'EXAMPLE000001',phone:'01000000000',questionnaireRevision:'rev-example',selectedQuestionIds:['q1']}, response:{success:true,receiptNo:'42',waitingNum:'7',receiptTime:'2026-12-22 10:15:00'}, title:'UNTACT 접수 행', note:'이 예에서 receiptNo는 UNTACT_ID 값 42이고, waitingNum은 WAITNUM 값 7입니다. 선택 문진 메모는 EMRDATA에 저장합니다.' },
+  { label:'대기 조회', endpoint:'POST /api/hospitals/12345678/waiting/status', request:{phone:'01000000000'}, response:[{patientName:'예*자',waitNo:7,waitingOrder:3,status:'대기중',isCalled:false}], title:'발급 번호와 현재 순서', note:'WAITNUM은 접수 시 부여한 번호입니다. 같은 진료 항목에서 앞선 대기 건이 두 건이면 현재 순서는 3번째입니다.' }
+];
+const apiButtons = apiRecords.map((record,index) => makeChoice($('api-choices'), record.label, () => selectApi(index)));
+apiRecords.forEach(record => {
+  const row = $('api-print').insertRow();
+  row.insertCell().textContent = record.label;
+  const endpoint = document.createElement('code');
+  endpoint.textContent = record.endpoint.replace('/api/hospitals/12345678', '');
+  row.insertCell().append(endpoint);
+  row.insertCell().textContent = record.note;
+});
+function selectApi(index) {
+  const record = apiRecords[index];
+  apiButtons.forEach((button,i) => button.setAttribute('aria-pressed',String(i === index)));
+  $('api-endpoint').textContent = record.endpoint;
+  $('api-request').textContent = typeof record.request === 'string' ? record.request : JSON.stringify(record.request,null,2);
+  $('api-response').textContent = JSON.stringify({success:true,data:record.response},null,2);
+  $('api-note-title').textContent = record.title;
+  $('api-note').textContent = record.note;
+}
+selectApi(0);
+showSlide(0);
+</script>
+</body>
+</html>

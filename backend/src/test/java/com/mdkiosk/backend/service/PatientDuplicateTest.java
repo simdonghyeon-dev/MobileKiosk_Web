@@ -1,7 +1,7 @@
 package com.mdkiosk.backend.service;
 
 import com.mdkiosk.backend.controller.ReceiptController;
-import com.mdkiosk.backend.dto.PatientDuplicateRequest;
+import com.mdkiosk.backend.dto.PatientDto.PatientDuplicateRequest;
 import com.mdkiosk.backend.entity.PatientEntity;
 import com.mdkiosk.backend.repository.KioskReceiptRepository;
 import com.mdkiosk.backend.repository.PatientRepository;
@@ -13,7 +13,7 @@ import static org.mockito.Mockito.*;
 
 class PatientDuplicateTest {
     private final PatientRepository repository = mock(PatientRepository.class);
-    private final KioskBizService service = new KioskBizService(repository, mock(KioskReceiptRepository.class));
+    private final KioskBizService service = new KioskBizService(repository, mock(KioskSettingsService.class, RETURNS_DEEP_STUBS), mock(KioskReceiptRepository.class));
     private final QrSessionService sessions = mock(QrSessionService.class);
     private final ReceiptController controller = new ReceiptController(service, sessions);
     private final PatientDuplicateRequest request = new PatientDuplicateRequest("session", "900101-1234567", "010-1234-5678");

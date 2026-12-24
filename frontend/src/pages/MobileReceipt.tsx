@@ -1,41 +1,33 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { api } from '../services/api';
-import type { Patient, ReceiptResult } from '../types';
-import { getSettings, subscribeSettingsChange, THEME_CONFIGS, type KioskSettings } from '../services/settings';
+import React, { useState, useRef } from 'react';
+import { api, SessionExpiredError } from '../services/api';
+import { VisitDateSelection } from './VisitDateSelection';
+import type { Patient, ReceiptResult } from '../services/api';
+import { useKioskSettings, THEME_CONFIGS } from '../services/settings';
 import { PostcodeSearch, type PostcodeAddress } from '../components/PostcodeSearch';
 import { SignatureCanvas } from '../components/SignatureCanvas';
 import { CheckCircle2, ArrowLeft, Lock, ShieldCheck, User, Calendar, Phone, MapPin, UserPlus } from 'lucide-react';
 
 interface MobileReceiptProps {
+  purpose: 'Receipt' | 'Option';
   token: string;
   onBack: () => void;
+  onSessionExpired: (message?: string) => void;
 }
 
-export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) => {
+export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack, purpose, onSessionExpired }) => {
   const [showPostcode, setShowPostcode] = useState(false);
-  const [settings, setSettings] = useState<KioskSettings>(getSettings());
-  const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'NEW_PATIENT_TERMS' | 'COMPLETE'>('IDENTITY');
-
-  useEffect(() => {
-    return subscribeSettingsChange(() => setSettings(getSettings()));
-  }, []);
+  const settings = useKioskSettings();
+  const [step, setStep] = useState<'IDENTITY' | 'MULTIPLE_PATIENTS' | 'PATIENT_CONFIRM' | 'NEW_PATIENT_FORM' | 'NEW_PATIENT_TERMS' | 'COMPLETE' | 'VISIT_DATES'>('IDENTITY');
 
   const themeConfig = THEME_CONFIGS[settings.themeColor] || THEME_CONFIGS.orange;
   const [searchType, setSearchType] = useState<'JUMIN' | 'HP'>('JUMIN');
-  
-
-  // 본인확인 주민등록번호 (앞 6자리 / 뒤 7자리)
   const [juminFront, setJuminFront] = useState<string>('');
   const [juminBack, setJuminBack] = useState<string>('');
-
-  // 본인확인 휴대폰번호 (11자리, 실시간 포맷팅)
   const [hpNumber, setHpNumber] = useState<string>('010');
 
   const juminBackRef = useRef<HTMLInputElement>(null);
   const newJuminBackRef = useRef<HTMLInputElement>(null);
   const detailAddressRef = useRef<HTMLInputElement>(null);
-
-  // 📝 [신환 등록 폼 전용 상태] (성함 -> 주민번호 -> 전화번호 -> 주소 순차 입력)
   const [checkingDuplicate, setCheckingDuplicate] = useState(false);
   const duplicateCheckPending = useRef(false);
   const [newName, setNewName] = useState<string>('');
@@ -45,19 +37,13 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
   const [newAddress, setNewAddress] = useState<string>('');
   const [newPostalCode, setNewPostalCode] = useState('');
   const [newDetailAddress, setNewDetailAddress] = useState<string>('');
-
-  // 📜 [신환 약관 동의 및 전자 서명 상태]
   const [newPrivacyAgree, setNewPrivacyAgree] = useState<boolean>(false);
   const [newMarketingAgree, setNewMarketingAgree] = useState<boolean>(false);
   const [newSignatureBase64, setNewSignatureBase64] = useState<string>('');
-
-  // 환자 다수/단일 상태
   const [patientList, setPatientList] = useState<Patient[]>([]);
   const [selectedPatientIndex, setSelectedPatientIndex] = useState<number>(0);
   const [patient, setPatient] = useState<Patient | null>(null);
 
-  const [signatureBase64] = useState<string>('');
-  const [marketingAgree] = useState<boolean>(true);
   const [loading, setLoading] = useState<boolean>(false);
   const submittingRef = useRef(false);
   const [receiptResult, setReceiptResult] = useState<ReceiptResult | null>(null);
@@ -86,8 +72,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     }
     setHpNumber(formatted);
   };
-
-  // 신환 주민번호 입력 핸들러 (자동 이동 포함)
   const handleNewJuminFrontChange = (val: string) => {
     const cleanVal = val.replace(/\D/g, '').slice(0, 6);
     setNewJuminFront(cleanVal);
@@ -101,8 +85,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     const cleanVal = val.replace(/\D/g, '').slice(0, 7);
     setNewJuminBack(cleanVal);
   };
-
-  // 신환 전화번호 하이픈 포맷팅
   const handleNewHpChange = (val: string) => {
     const raw = val.replace(/\D/g, '').slice(0, 11);
     let formatted = raw;
@@ -127,36 +109,36 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     }
     return hpNumber.replace(/-/g, '').length >= 10;
   };
-
-  // 환자 조회 실행
   const handleSearch = async () => {
+    if (submittingRef.current) return;
     const searchValue = getSearchValue();
     if (!isFormValid()) {
       alert(searchType === 'JUMIN' ? '주민등록번호 13자리를 모두 입력해주세요.' : '휴대폰번호 11자리를 정확히 입력해주세요.');
       return;
     }
+    submittingRef.current = true;
     setLoading(true);
     try {
-      const res = await api.searchPatient(searchType, searchValue);
+      const res = await api.searchPatient(token, searchType, searchValue);
       if (res.success && res.patients && res.patients.length > 0) {
-        if (res.isMultiple && res.patients.length > 1) {
-          // 상황 1: 동일 전화번호로 여러 명 환자가 검색된 경우
-          setPatientList(res.patients);
-          setSelectedPatientIndex(0);
+        setPatientList(res.patients);
+        setSelectedPatientIndex(0);
+        if (res.patients.length > 1) {
+          setPatient(null);
           setStep('MULTIPLE_PATIENTS');
         } else {
-          // 상황 2: 단일 환자가 검색된 경우
           setPatient(res.patients[0]);
           setStep('PATIENT_CONFIRM');
         }
       } else if (res.success && res.isNew === true && res.patients?.length === 0) {
-        // 구환 전용 설정 시 신환 바로등록 차단 및 데스크 안내
+        if (purpose === 'Option') {
+          alert('조회된 환자 정보가 없습니다. 입력 정보를 확인하거나 데스크로 문의해주세요.');
+          return;
+        }
         if (settings.patientType === 'EXISTING_ONLY') {
           alert('현재 구환(재진) 접수만 가능합니다. 처음 방문하신 고객님은 원내 데스크에서 접수해 주세요.');
           return;
         }
-
-        // 🆕 신환 환자일 경우 ➔ 신환 등록 폼으로 이동!
         if (searchType === 'JUMIN') {
           setNewJuminFront(juminFront);
           setNewJuminBack(juminBack);
@@ -168,8 +150,13 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
         alert('환자 조회 결과를 확인하지 못했습니다. 다시 시도하시거나 데스크로 문의해주세요.');
       }
     } catch (e) {
+      if (e instanceof SessionExpiredError) {
+        onSessionExpired(e.message);
+        return;
+      }
       alert(e instanceof Error ? e.message : '환자 조회 중 오류가 발생했습니다. 다시 시도해주세요.');
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   };
@@ -186,8 +173,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     setNewPostalCode(data.zonecode || '');
     setShowPostcode(false);
   };
-
-  // 📝 신환 기본정보 입력 완료 ➔ 약관 동의 및 서명 페이지로 이동
   const handleGoToNewPatientTerms = async () => {
     if (duplicateCheckPending.current) return;
     if (!newName.trim()) {
@@ -202,7 +187,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
       alert('전화번호 11자리를 정확히 입력해주세요.');
       return;
     }
-    if (!newAddress.trim()) {
+    if (!settings.skipAddress && !newAddress.trim()) {
       alert('기본 주소를 입력하시거나 주소검색을 진행해주세요.');
       return;
     }
@@ -219,17 +204,21 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
         alert(`입력하신 ${field} 기존 등록 정보에서 확인됩니다.\n정확한 본인 확인을 위해 데스크로 방문해주세요.`);
         return;
       }
+      setNewSignatureBase64('');
       setStep('NEW_PATIENT_TERMS');
     } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        onSessionExpired(error.message);
+        return;
+      }
       alert(error instanceof Error ? error.message : '중복 확인에 실패했습니다. 다시 시도하시거나 데스크로 문의해주세요.');
     } finally {
       duplicateCheckPending.current = false;
       setCheckingDuplicate(false);
     }
   };
-
-  // 신환은 확인 화면을 거치지 않고 전용 접수 API를 호출합니다.
   const handleCreateNewPatient = async () => {
+    if (purpose !== 'Receipt') return;
     if (submittingRef.current) return;
     if (!newPrivacyAgree) {
       alert('개인정보 수집 및 이용 동의 [필수] 항목에 동의해주세요.');
@@ -244,39 +233,32 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     try {
       const result = await api.submitNewPatientReceipt({
         token, name: newName.trim(), juminNo: `${newJuminFront}${newJuminBack}`,
-        hpNo: newHpNumber.replace(/-/g, ''), address: newAddress.trim(),
-        addressDetail: newDetailAddress.trim(), postalCode: newPostalCode, privacyAgree: newPrivacyAgree,
+        hpNo: newHpNumber.replace(/-/g, ''), address: settings.skipAddress ? '' : newAddress.trim(),
+        addressDetail: settings.skipAddress ? '' : newDetailAddress.trim(), postalCode: settings.skipAddress ? '' : newPostalCode, privacyAgree: newPrivacyAgree,
         marketingAgree: newMarketingAgree, signatureBase64: newSignatureBase64,
       });
       setReceiptResult({ ...result, receiptNo: '', waitingNum: '', receiptTime: '' });
       setStep('COMPLETE');
     } catch (error) {
+      if (error instanceof SessionExpiredError) {
+        onSessionExpired(error.message);
+        return;
+      }
       alert(error instanceof Error ? error.message : '접수 요청 중 오류가 발생했습니다.');
     } finally {
       submittingRef.current = false;
       setLoading(false);
     }
   };
-
-  // 상황 1(MULTIPLE_PATIENTS)에서 선택 완료 후 다음 클릭
   const handleConfirmMultipleSelection = () => {
     if (patientList[selectedPatientIndex]) {
       setPatient(patientList[selectedPatientIndex]);
       setStep('PATIENT_CONFIRM');
     }
   };
-
-  // 상황 2(PATIENT_CONFIRM)에서 확인 후 다음 클릭
-  const handleConfirmPatientInfo = () => {
-    void handleSubmit();
-  };
-
   const handleSubmit = async () => {
+    if (purpose !== 'Receipt') return;
     if (!patient || submittingRef.current) return;
-    if (patient.isNew && !signatureBase64) {
-      alert('전자서명을 작성해주세요.');
-      return;
-    }
     submittingRef.current = true;
     setLoading(true);
     try {
@@ -284,14 +266,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
         token,
         chartNo: patient.chartNo,
         name: patient.name,
-        hpNo: patient.hpNo || getSearchValue(),
-        juminNo: patient.juminNo || getSearchValue(),
-        deptCode: '',
-        deptName: '',
-        doctorName: '',
         symptom: '진료 접수',
-        signatureBase64: patient.isNew ? signatureBase64 : '',
-        marketingAgree: patient.isNew ? marketingAgree : false
       });
 
       if (res.success) {
@@ -301,14 +276,16 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
         alert(res.message);
       }
     } catch (e) {
-      alert('접수 처리 중 오류가 발생했습니다.');
+      if (e instanceof SessionExpiredError) {
+        onSessionExpired(e.message);
+        return;
+      }
+      alert(e instanceof Error ? e.message : '접수 처리 중 오류가 발생했습니다.');
     } finally {
       submittingRef.current = false;
       setLoading(false);
     }
   };
-
-  // 전화번호 중간자리 마스킹 처리 (예: 010-****-1111)
   const formatMaskedHp = (hp: string) => {
     const raw = hp.replace(/\D/g, '');
     if (raw.length >= 10) {
@@ -317,21 +294,31 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     return hp;
   };
 
-  if (showPostcode) {
+  if (purpose === 'Option' && step === 'VISIT_DATES' && patient) {
+    return <VisitDateSelection patientName={patient.name} chartNo={patient.chartNo} token={token} onBack={() => setStep('PATIENT_CONFIRM')} onDone={onBack} onSessionExpired={onSessionExpired} />;
+  }
+
+  if (showPostcode && !settings.skipAddress) {
     return <PostcodeSearch onSelect={handleSelectAddress} onClose={() => setShowPostcode(false)} />;
   }
+
+  const handleHeaderBack = () => {
+    if (step === 'NEW_PATIENT_TERMS') setStep('NEW_PATIENT_FORM');
+    else if (step === 'PATIENT_CONFIRM') {
+      setStep(purpose === 'Receipt' && patient?.isNew ? 'NEW_PATIENT_TERMS' : patientList.length > 1 ? 'MULTIPLE_PATIENTS' : 'IDENTITY');
+    } else if (step === 'MULTIPLE_PATIENTS' || step === 'NEW_PATIENT_FORM') setStep('IDENTITY');
+    else onBack();
+  };
 
   return (
     <div className={`mobile-screen ${step === 'IDENTITY' ? 'mobile-screen-no-scroll' : ''} bg-slate-50 flex flex-col justify-between p-4 max-w-md mx-auto shadow-xl border-x border-gray-200 font-sans`}>
       <div className="flex items-center justify-between border-b pb-3 border-gray-200">
-        <button disabled={checkingDuplicate || loading} onClick={onBack} className="p-2 text-gray-600 hover:text-gray-900 rounded-full">
+        <button type="button" disabled={checkingDuplicate || loading} onClick={handleHeaderBack} className="p-2 text-gray-600 hover:text-gray-900 rounded-full disabled:opacity-40">
           <ArrowLeft className="w-6 h-6" />
         </button>
-        <h1 className="text-lg font-bold text-gray-800">모바일 진료 접수</h1>
+        <h1 className="text-lg font-bold text-gray-800">{purpose === 'Receipt' ? '모바일 진료 접수' : '서류 출력'}</h1>
         <div className="w-8"></div>
       </div>
-
-      {/* STEP 1: IDENTITY (본인확인 입력) */}
       {step === 'IDENTITY' && (
         <div className="mobile-step mobile-input-step flex flex-col items-center">
           <div className="w-full text-center space-y-1">
@@ -426,7 +413,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             >
               {loading ? '조회 중...' : '다음 단계'}
             </button>
-            {settings.patientType === 'ALL' && (
+            {purpose === 'Receipt' && settings.patientType === 'ALL' && (
               <button
                 disabled={loading}
               onClick={() => setStep('NEW_PATIENT_FORM')}
@@ -442,8 +429,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           </div>
         </div>
       )}
-
-      {/* 🆕 NEW_PATIENT_FORM (신환 환자 순차적 입력 폼: 성함 -> 주민번호 -> 전화번호 -> 주소) */}
       {step === 'NEW_PATIENT_FORM' && (
         <fieldset disabled={checkingDuplicate} aria-busy={checkingDuplicate} className="mobile-step mobile-input-step flex flex-col min-w-0 border-0">
           <div className="text-center space-y-1">
@@ -452,7 +437,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           </div>
 
           <div className="bg-white p-3 rounded-3xl border-2 shadow-md space-y-2 max-w-sm mx-auto w-full" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
-            {/* 1. 성함 입력 */}
             <div className="space-y-1">
               <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
                 <User className="w-4 h-4" style={{ color: themeConfig.primaryHex }} /> 1. 성함
@@ -465,8 +449,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none font-bold text-base text-gray-900 bg-slate-50"
               />
             </div>
-
-            {/* 2. 주민등록번호 13자리 입력 */}
             <div className="space-y-1">
               <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
                 <Lock className="w-4 h-4" style={{ color: themeConfig.primaryHex }} /> 2. 주민등록번호 (13자리)
@@ -496,8 +478,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 />
               </div>
             </div>
-
-            {/* 3. 전화번호 11자리 입력 */}
             <div className="space-y-1">
               <label className="text-xs font-bold text-gray-600 flex items-center gap-1">
                 <Phone className="w-4 h-4" style={{ color: themeConfig.primaryHex }} /> 3. 전화번호 (11자리)
@@ -513,8 +493,7 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none font-mono font-bold text-base text-gray-900 bg-slate-50 text-center tracking-wider"
               />
             </div>
-
-            {/* 4. 주소 입력 (기본주소 + 상세주소 2줄 구조 & 주소 검색 API 연동) */}
+            {!settings.skipAddress && (
             <div className="space-y-2">
               <label className="text-xs font-bold text-gray-600 flex items-center justify-between">
                 <span className="flex items-center gap-1">
@@ -522,8 +501,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 </span>
                 <span className="text-[10px] font-semibold" style={{ color: themeConfig.primaryHex }}>도로명/지번 주소 검색</span>
               </label>
-
-              {/* 1줄: 기본 주소 + 주소검색 버튼 */}
               <div className="flex gap-2">
                 <input
                   type="text"
@@ -541,17 +518,16 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                   <MapPin className="w-3.5 h-3.5" /> 주소검색
                 </button>
               </div>
-
-              {/* 2줄: 상세 주소 */}
               <input
                 ref={detailAddressRef}
                 type="text"
                 value={newDetailAddress}
                 onChange={(e) => setNewDetailAddress(e.target.value)}
                 placeholder="상세주소를 입력하세요 (예: 101동 202호)"
-                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none focus:border-[#ff5532] font-semibold text-sm text-gray-900 bg-slate-50"
+                className="w-full p-3 rounded-xl border border-gray-300 focus:outline-none font-semibold text-sm text-gray-900 bg-slate-50"
               />
             </div>
+            )}
           </div>
 
           <div className="flex gap-2 pt-2">
@@ -571,8 +547,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           </div>
         </fieldset>
       )}
-
-      {/* 📜 NEW_PATIENT_TERMS (신환 약관 동의 및 전자 서명 페이지 - 모던 모바일 카드 디자인) */}
       {step === 'NEW_PATIENT_TERMS' && (
         <div className="mobile-step flex-1 flex flex-col">
           <div className="text-center space-y-1">
@@ -583,7 +557,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           </div>
 
           <div className="bg-white p-3 rounded-3xl border-2 shadow-md space-y-2 max-w-sm mx-auto w-full mobile-terms overflow-y-auto" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
-            {/* 0. 모든 약관 전체 동의 버튼 (체크박스 아이콘 제거, 타일 테두리/배경 채움 반응) */}
             <button
               type="button"
               onClick={() => {
@@ -609,8 +582,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 {newPrivacyAgree && newMarketingAgree ? '✓ 전체 동의' : '전체 동의'}
               </span>
             </button>
-
-            {/* 1. 개인정보 수집 및 이용 동의 [필수] (체크박스 제거, 테두리 & 배경 채움) */}
             <div
               className="p-3.5 rounded-2xl border-2 transition space-y-2 shadow-sm"
               style={{
@@ -641,8 +612,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                   {newPrivacyAgree ? '✓ 동의함' : '동의하기'}
                 </span>
               </button>
-
-              {/* 스크롤 가능한 법정 약관 전문 박스 */}
               <div className="bg-white p-3 rounded-xl border border-gray-200 text-[11px] text-gray-600 space-y-2 max-h-[clamp(3rem,10dvh,5rem)] overflow-y-auto leading-relaxed">
                 <div>
                   <p className="font-bold text-gray-800">■ 수집하는 기본 개인정보 항목</p>
@@ -669,8 +638,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 </div>
               </div>
             </div>
-
-            {/* 2. 마케팅 서비스 제공에 대한 동의 [선택] (체크박스 제거, 테두리 & 배경 채움) */}
             <div
               className="p-3.5 rounded-2xl border-2 transition space-y-2 shadow-sm"
               style={{
@@ -716,8 +683,6 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                 </div>
               </div>
             </div>
-
-            {/* 3. 전자 서명 패드 */}
             <div className="space-y-2 pt-2 border-t border-gray-100">
               <label className="text-xs font-bold text-gray-800 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
@@ -739,12 +704,10 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
               </div>
             </div>
           </div>
-
-          {/* 하단 탐색 버튼 */}
           <div className="flex gap-2 pt-2 max-w-sm mx-auto w-full">
             <button
               disabled={loading}
-              onClick={() => setStep('NEW_PATIENT_FORM')}
+              onClick={() => { setNewSignatureBase64(''); setStep('NEW_PATIENT_FORM'); }}
               className="py-2.5 px-4 bg-white border border-gray-300 text-gray-700 font-bold text-sm rounded-2xl hover:bg-gray-100 transition shadow-sm shrink-0"
             >
               ← 이전 (정보 수정)
@@ -760,12 +723,10 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           </div>
         </div>
       )}
-
-      {/* 🟠 상황 1: MULTIPLE_PATIENTS (동일 번호 다수 환자 선택) */}
       {step === 'MULTIPLE_PATIENTS' && (
         <div className="mobile-step flex-1 flex flex-col">
           <div className="text-center space-y-1">
-            <h2 className="text-xl font-bold text-[#ff5532]">본인에 해당하는 환자를 선택해주세요</h2>
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>본인에 해당하는 환자를 선택해주세요</h2>
             <p className="text-xs text-gray-500">동일 번호로 등록된 환자가 여러 명 검색되었습니다</p>
           </div>
 
@@ -778,17 +739,21 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
                   onClick={() => setSelectedPatientIndex(idx)}
                   className={`py-3 px-4 rounded-xl border-2 transition cursor-pointer flex items-center justify-between ${
                     isSelected
-                      ? 'border-[#ff5532] bg-orange-50/90 shadow-sm'
+                      ? 'shadow-sm'
                       : 'border-gray-200 bg-white hover:bg-slate-50'
                   }`}
+                  style={isSelected ? { borderColor: themeConfig.primaryHex, backgroundColor: themeConfig.bgHex } : undefined}
                 >
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className={`text-base font-bold ${isSelected ? 'text-[#ff5532]' : 'text-gray-900'}`}>
+                      <span className="text-base font-bold text-gray-900" style={isSelected ? { color: themeConfig.primaryHex } : undefined}>
                         {item.name}
                       </span>
-                      <span className="text-xs px-2 py-0.5 rounded-md bg-orange-100 text-[#ff5532] font-semibold">
-                        {item.birthDate || '1987-04-29'}
+                      <span
+                        className="text-xs px-2 py-0.5 rounded-md font-semibold"
+                        style={{ backgroundColor: themeConfig.bgHex, color: themeConfig.primaryHex }}
+                      >
+                        {item.birthDate || '정보 없음'}
                       </span>
                     </div>
                     <p className="text-xs text-gray-400 mt-0.5 line-clamp-1">{item.address || ''}</p>
@@ -807,25 +772,24 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             </button>
             <button
               onClick={handleConfirmMultipleSelection}
-              className="flex-1 py-2.5 bg-[#ff5532] hover:bg-[#e04726] text-white font-bold text-base rounded-2xl shadow-lg transition"
+              className="flex-1 py-2.5 text-white font-bold text-base rounded-2xl shadow-lg transition"
+              style={{ backgroundColor: themeConfig.primaryHex }}
             >
               환자 선택 완료 →
             </button>
           </div>
         </div>
       )}
-
-      {/* 🟠 상황 2: PATIENT_CONFIRM (단일 환자 상세 정보 확인) */}
       {step === 'PATIENT_CONFIRM' && patient && (
         <div className="mobile-step flex-1 flex flex-col">
           <div className="text-center space-y-1">
-            <h2 className="text-xl font-bold text-[#ff5532]">환자 정보 확인</h2>
+            <h2 className="text-xl font-bold" style={{ color: themeConfig.primaryHex }}>환자 정보 확인</h2>
             <p className="text-xs text-gray-500">조회된 본인 정보가 맞는지 확인해주세요</p>
           </div>
 
-          <div className="bg-white p-3 rounded-3xl border-2 border-orange-200 shadow-md space-y-2">
+          <div className="bg-white p-3 rounded-3xl border-2 shadow-md space-y-2" style={{ borderColor: `${themeConfig.primaryHex}40` }}>
             <div className="flex items-center gap-3 border-b border-gray-100 pb-3">
-              <div className="w-10 h-10 bg-orange-100 text-[#ff5532] rounded-2xl flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style={{ backgroundColor: themeConfig.bgHex, color: themeConfig.primaryHex }}>
                 <User className="w-5 h-5" />
               </div>
               <div>
@@ -835,27 +799,27 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
             </div>
 
             <div className="flex items-center gap-3 border-b border-gray-100 pb-3">
-              <div className="w-10 h-10 bg-orange-100 text-[#ff5532] rounded-2xl flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style={{ backgroundColor: themeConfig.bgHex, color: themeConfig.primaryHex }}>
                 <Calendar className="w-5 h-5" />
               </div>
               <div>
                 <span className="text-xs text-gray-400 block font-medium">생년월일</span>
-                <span className="text-base font-bold font-mono text-gray-800">{patient.birthDate || '1987-04-29'}</span>
+                <span className="text-base font-bold font-mono text-gray-800">{patient.birthDate || '정보 없음'}</span>
               </div>
             </div>
 
             <div className="flex items-center gap-3 border-b border-gray-100 pb-3">
-              <div className="w-10 h-10 bg-orange-100 text-[#ff5532] rounded-2xl flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0" style={{ backgroundColor: themeConfig.bgHex, color: themeConfig.primaryHex }}>
                 <Phone className="w-5 h-5" />
               </div>
               <div>
                 <span className="text-xs text-gray-400 block font-medium">전화번호</span>
-                <span className="text-base font-bold font-mono text-gray-800">{formatMaskedHp(patient.hpNo || '010-1234-1111')}</span>
+                <span className="text-base font-bold font-mono text-gray-800">{patient.hpNo ? formatMaskedHp(patient.hpNo) : '정보 없음'}</span>
               </div>
             </div>
 
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 bg-orange-100 text-[#ff5532] rounded-2xl flex items-center justify-center shrink-0 mt-0.5">
+              <div className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 mt-0.5" style={{ backgroundColor: themeConfig.bgHex, color: themeConfig.primaryHex }}>
                 <MapPin className="w-5 h-5" />
               </div>
               <div>
@@ -870,26 +834,34 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
           <div className="flex gap-2 pt-2">
             <button
               disabled={loading}
-              onClick={() => setStep(patient.isNew ? 'NEW_PATIENT_TERMS' : patientList.length > 1 ? 'MULTIPLE_PATIENTS' : 'IDENTITY')}
+              onClick={() => setStep(purpose === 'Receipt' && patient.isNew ? 'NEW_PATIENT_TERMS' : patientList.length > 1 ? 'MULTIPLE_PATIENTS' : 'IDENTITY')}
               className="py-2.5 px-5 bg-white border border-gray-300 text-gray-700 font-bold text-sm rounded-2xl hover:bg-gray-100 transition shadow-sm"
             >
               ← 이전
             </button>
+            {purpose === 'Option' && (
+              <button type="button" onClick={() => setStep('VISIT_DATES')}
+                className="flex-1 py-3 rounded-2xl text-white font-bold text-sm"
+                style={{ backgroundColor: themeConfig.primaryHex }}>
+                확인했어요 · 진료일 선택
+              </button>
+            )}
+            {purpose === 'Receipt' && (
             <button
-              onClick={handleConfirmPatientInfo}
+              onClick={() => void handleSubmit()}
               disabled={loading}
-              className="flex-1 py-2.5 bg-[#ff5532] hover:bg-[#e04726] text-white font-bold text-base rounded-2xl shadow-lg transition"
+              className="flex-1 py-2.5 text-white font-bold text-base rounded-2xl shadow-lg transition disabled:opacity-50"
+              style={{ backgroundColor: themeConfig.primaryHex }}
             >
               {loading ? '접수 처리 중...' : '정보가 맞습니다 (접수하기) →'}
             </button>
+            )}
           </div>
         </div>
       )}
-
-      {/* STEP 5: COMPLETE (접수 완료) */}
       {step === 'COMPLETE' && receiptResult && (
         <div className="flex-1 flex flex-col items-center justify-center text-center space-y-3 py-6">
-          <CheckCircle2 className="w-20 h-20 text-[#ff5532] animate-bounce" />
+          <CheckCircle2 className="w-20 h-20 animate-bounce" style={{ color: themeConfig.primaryHex }} />
           <div>
             <h2 className="text-2xl font-bold text-gray-900">{receiptResult.persisted === false ? '입력 정보 확인 완료' : '접수가 완료되었습니다!'}</h2>
             <p className="text-sm text-gray-500 mt-1">{receiptResult.message}</p>
@@ -908,5 +880,3 @@ export const MobileReceipt: React.FC<MobileReceiptProps> = ({ token, onBack }) =
     </div>
   );
 };
-
-export default MobileReceipt;

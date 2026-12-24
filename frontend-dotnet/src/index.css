@@ -1,0 +1,115 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    @apply bg-slate-100 text-slate-900 antialiased;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+}
+
+/* Only the inner mobile screen scrolls; avoid a second 100vh page behind it. */
+html.mobile-app-active,
+.mobile-app-active body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior-y: none;
+}
+
+.mobile-app-shell {
+  position: fixed;
+  inset: 0 0 auto;
+  height: var(--mobile-viewport-height, 100dvh);
+  overflow: hidden;
+}
+
+.mobile-app-shell > .mobile-screen {
+  height: 100%;
+  overscroll-behavior-y: contain;
+}
+
+/* Shared viewport layout for mobile screens. */
+.mobile-screen {
+  height: 100dvh;
+  min-height: 0;
+  width: 100%;
+  overflow-y: auto;
+  justify-content: flex-start;
+  gap: clamp(6px, 1dvh, 12px);
+  padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+}
+
+.mobile-screen > * {
+  flex-shrink: 0;
+}
+
+.mobile-screen.mobile-screen-no-scroll {
+  overflow: clip;
+  overscroll-behavior: none;
+  touch-action: pan-x pinch-zoom;
+}
+
+/* Keep the identity form compact when the native keyboard reduces the viewport. */
+.mobile-screen-no-scroll .mobile-input-step {
+  gap: 8px;
+  padding-block: 0;
+}
+
+.mobile-screen.justify-center {
+  justify-content: center;
+}
+
+.mobile-screen input,
+.mobile-screen select {
+  min-width: 0;
+  font-size: max(1em, 16px);
+}
+
+.mobile-step {
+  gap: clamp(8px, 1.5dvh, 14px);
+  padding-block: 4px;
+}
+
+.mobile-step > * {
+  flex-shrink: 0;
+}
+
+/* Native-keyboard forms keep actions next to the inputs, without a keypad-sized spacer. */
+.mobile-input-step {
+  flex: 0 0 auto;
+  width: 100%;
+  max-width: 384px;
+  margin-inline: auto;
+  gap: clamp(10px, 2dvh, 16px);
+  padding-block: clamp(4px, 1dvh, 8px);
+}
+
+.mobile-input-step input {
+  min-height: 44px;
+  scroll-margin-block: 16px;
+}
+
+.mobile-input-step button {
+  min-height: 44px;
+}
+
+.mobile-screen .mobile-patient-list {
+  min-height: 0;
+  max-height: max(120px, calc(100dvh - 240px));
+}
+
+@media (max-height: 740px) {
+  .mobile-screen .p-3,
+  .mobile-screen .p-4 {
+    padding: 8px;
+  }
+
+  .mobile-screen .py-2\.5,
+  .mobile-screen .py-3 {
+    padding-block: 8px;
+  }
+
+  .mobile-screen select {
+    min-height: 32px;
+  }
+}

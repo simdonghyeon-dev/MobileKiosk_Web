@@ -1,11 +1,12 @@
 package com.mdkiosk.backend.controller;
 
-import com.mdkiosk.backend.dto.QrSession;
-import com.mdkiosk.backend.dto.QrSessionCreateRequest;
-import com.mdkiosk.backend.dto.QrSessionResponse;
+import com.mdkiosk.backend.dto.QrDto.QrSession;
+import com.mdkiosk.backend.dto.QrDto.QrSessionCreateRequest;
+import com.mdkiosk.backend.dto.QrDto.QrSessionResponse;
 import com.mdkiosk.backend.service.QrSessionService;
 import jakarta.servlet.http.HttpServletRequest;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,15 +14,36 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/qr")
-@RequiredArgsConstructor
 public class QrSessionController {
 
+    private static final int MAX_TEST_SESSION_SECONDS = 300;
+
     private final QrSessionService qrService;
+    private final String publicBaseUrl;
+    private final boolean testSessionEnabled;
+
+    public QrSessionController(QrSessionService qrService) {
+        this(qrService, "", false);
+    }
+
+    public QrSessionController(QrSessionService qrService, String publicBaseUrl) {
+        this(qrService, publicBaseUrl, false);
+    }
+
+    @Autowired
+    public QrSessionController(
+            QrSessionService qrService,
+            @Value("${app.public-base-url:}") String publicBaseUrl,
+            @Value("${app.qr.test-session-enabled:false}") boolean testSessionEnabled) {
+        this.qrService = qrService;
+        this.publicBaseUrl = publicBaseUrl == null ? "" : publicBaseUrl.trim().replaceAll("/+$", "");
+        this.testSessionEnabled = testSessionEnabled;
+    }
 
     @PostMapping("/session")
     public ResponseEntity<QrSessionResponse> createSession(@RequestBody QrSessionCreateRequest req, HttpServletRequest request) {
-        String baseUrl = request.getScheme() + "://" + request.getServerName() + ":5173";
-        QrSession session = qrService.createSession(req.getKioskId(), baseUrl);
+        String baseUrl = resolveBaseUrl(request);
+        QrSession session = qrService.createSession(req.getKioskId());
         String mobileUrl = baseUrl + "/mobile/entry?qrToken=" + session.getToken();
 
         QrSessionResponse response = QrSessionResponse.builder()
@@ -36,8 +58,21 @@ public class QrSessionController {
 
     @PostMapping("/test-session")
     public ResponseEntity<QrSessionResponse> createTestSession(@RequestParam(value = "seconds", defaultValue = "10") int seconds, HttpServletRequest request) {
-        String baseUrl = request.getScheme() + "://" + request.getServerName() + ":5173";
-        QrSession session = qrService.createTestSession("TEST-KIOSK", baseUrl, seconds);
+        // A test session is a valid mobile token issued without scanning the kiosk QR.
+        // It must never be reachable in production, otherwise patient lookup APIs are unprotected.
+        if (!testSessionEnabled) {
+            return ResponseEntity.notFound().build();
+        }
+        if (seconds < 1 || seconds > MAX_TEST_SESSION_SECONDS) {
+            return ResponseEntity.badRequest().body(QrSessionResponse.builder()
+                    .success(false)
+                    .message("테스트 세션 시간은 1~" + MAX_TEST_SESSION_SECONDS + "초 사이여야 합니다.")
+                    .build());
+        }
+        String baseUrl = resolveBaseUrl(request);
+        QrSession session = qrService.createTestSession("TEST-KIOSK", seconds);
+        // createTestSession registers directly in sessions (continued via /api/qr/continue),
+        // unlike /session which registers in displaySessions (?qrToken=).
         String mobileUrl = baseUrl + "/mobile/entry?token=" + session.getToken();
 
         QrSessionResponse response = QrSessionResponse.builder()
@@ -48,6 +83,19 @@ public class QrSessionController {
                 .build();
 
         return ResponseEntity.ok(response);
+    }
+
+    private String resolveBaseUrl(HttpServletRequest request) {
+        if (!publicBaseUrl.isEmpty()) {
+            return publicBaseUrl;
+        }
+        // Dev fallback: the Vite proxy (changeOrigin=true) rewrites Host to localhost:5000,
+        // so prefer the browser Origin (e.g. http://192.168.0.10:5173) that phones can reach.
+        String origin = request.getHeader("Origin");
+        if (origin != null && origin.matches("https?://[A-Za-z0-9.\\-\\[\\]:]+")) {
+            return origin.replaceAll("/+$", "");
+        }
+        return request.getScheme() + "://" + request.getServerName() + ":5173";
     }
 
     @PostMapping("/mobile-session")

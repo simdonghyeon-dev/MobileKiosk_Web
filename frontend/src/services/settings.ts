@@ -1,25 +1,28 @@
-import { API_BASE } from './api';
+import { useSyncExternalStore } from 'react';
+import { API_BASE, getAdminHeaders } from './api';
 
 export type ThemeColor = 'orange' | 'green' | 'blue' | 'purple';
+export type PrintOutputMode = 'PDF' | 'PAPER' | 'PDF_AND_PAPER';
 
 export interface KioskSettings {
-  // 메인 화면 설정
   hospitalName: string;
   themeColor: ThemeColor;
-
-  // 접수 설정
-  patientType: 'ALL' | 'EXISTING_ONLY'; // 구환+신환 vs 구환만
+  skipAddress: boolean;
+  printerName: string;
+  printOutputMode: PrintOutputMode;
+  patientType: 'ALL' | 'EXISTING_ONLY';
   receiptUserId: string;
-
-  // 수납 설정
   paymentUserId: string;
 }
 
 
-export const DEFAULT_SETTINGS: KioskSettings = {
+const DEFAULT_SETTINGS: KioskSettings = {
   hospitalName: '엠디병원 모바일 키오스크',
   themeColor: 'orange',
   patientType: 'ALL',
+  skipAddress: false,
+  printerName: '',
+  printOutputMode: 'PAPER',
   receiptUserId: '',
   paymentUserId: '',
 };
@@ -43,7 +46,12 @@ export const refreshSettings = async (): Promise<KioskSettings> => {
     cache: 'no-store', signal: AbortSignal.timeout(10000),
   });
   if (!response.ok) throw new Error('서버 설정을 불러오지 못했습니다.');
-  const settings: KioskSettings = await response.json();
+  let settings: KioskSettings;
+  try {
+    settings = await response.json();
+  } catch {
+    throw new Error('서버 설정 응답 형식을 확인하지 못했습니다.');
+  }
   if (requestGeneration === generation) applySettings(settings);
   return getSettings();
 };
@@ -52,19 +60,31 @@ export const saveSettings = async (settings: KioskSettings): Promise<void> => {
   ++generation;
   const response = await fetch(`${API_BASE}/settings`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...getAdminHeaders() },
     body: JSON.stringify(settings),
     signal: AbortSignal.timeout(10000),
   });
-  if (!response.ok) throw new Error('설정을 저장하지 못했습니다. 입력 값과 서버 연결을 확인해 주세요.');
-  const saved: KioskSettings = await response.json();
+  if (response.status === 401) throw new Error('관리자 인증이 필요합니다. 관리자 인증 키를 확인해 주세요.');
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    payload = null;
+  }
+  if (!response.ok || !payload || typeof payload !== 'object') {
+    const serverMsg = payload && typeof payload === 'object' && 'message' in payload && typeof (payload as { message?: unknown }).message === 'string'
+      ? (payload as { message: string }).message
+      : '';
+    throw new Error(serverMsg || '설정을 저장하지 못했습니다. 입력 값과 서버 연결을 확인해 주세요.');
+  }
+  const saved = payload as KioskSettings;
   ++generation;
   applySettings(saved);
 };
 
 const syncSettings = () => { void refreshSettings().catch(console.error); };
 
-export const subscribeSettingsChange = (callback: () => void): (() => void) => {
+const subscribeSettingsChange = (callback: () => void): (() => void) => {
   listeners.add(callback);
   if (listeners.size === 1) {
     syncSettings();
@@ -82,16 +102,10 @@ export const subscribeSettingsChange = (callback: () => void): (() => void) => {
   };
 };
 
-export interface ThemeConfig {
+interface ThemeConfig {
   name: string;
   primaryHex: string;
   bgHex: string;
-  bgClass: string;
-  textClass: string;
-  borderClass: string;
-  hoverBgClass: string;
-  badgeBgClass: string;
-  btnPrimaryClass: string;
 }
 
 export const THEME_CONFIGS: Record<ThemeColor, ThemeConfig> = {
@@ -99,44 +113,23 @@ export const THEME_CONFIGS: Record<ThemeColor, ThemeConfig> = {
     name: '주황색 테마',
     primaryHex: '#ff5532',
     bgHex: '#fff7f5',
-    bgClass: 'bg-[#ff5532]',
-    textClass: 'text-[#ff5532]',
-    borderClass: 'border-[#ff5532]',
-    hoverBgClass: 'hover:bg-[#e04726]',
-    badgeBgClass: 'bg-orange-100 text-[#ff5532]',
-    btnPrimaryClass: 'bg-[#ff5532] hover:bg-[#e04726] active:bg-[#c93a1c] text-white',
   },
   green: {
     name: '초록색 테마',
     primaryHex: '#10b981',
     bgHex: '#f0fdf4',
-    bgClass: 'bg-[#10b981]',
-    textClass: 'text-[#10b981]',
-    borderClass: 'border-[#10b981]',
-    hoverBgClass: 'hover:bg-[#059669]',
-    badgeBgClass: 'bg-emerald-100 text-[#10b981]',
-    btnPrimaryClass: 'bg-[#10b981] hover:bg-[#059669] active:bg-[#047857] text-white',
   },
   blue: {
     name: '파란색 테마',
     primaryHex: '#2563eb',
     bgHex: '#eff6ff',
-    bgClass: 'bg-[#2563eb]',
-    textClass: 'text-[#2563eb]',
-    borderClass: 'border-[#2563eb]',
-    hoverBgClass: 'hover:bg-[#1d4ed8]',
-    badgeBgClass: 'bg-blue-100 text-[#2563eb]',
-    btnPrimaryClass: 'bg-[#2563eb] hover:bg-[#1d4ed8] active:bg-[#1e40af] text-white',
   },
   purple: {
     name: '보라색 테마',
     primaryHex: '#8b5cf6',
     bgHex: '#f5f3ff',
-    bgClass: 'bg-[#8b5cf6]',
-    textClass: 'text-[#8b5cf6]',
-    borderClass: 'border-[#8b5cf6]',
-    hoverBgClass: 'hover:bg-[#7c3aed]',
-    badgeBgClass: 'bg-purple-100 text-[#8b5cf6]',
-    btnPrimaryClass: 'bg-[#8b5cf6] hover:bg-[#7c3aed] active:bg-[#6d28d9] text-white',
   },
 };
+
+export const useKioskSettings = (): KioskSettings =>
+  useSyncExternalStore(subscribeSettingsChange, () => currentSettings);

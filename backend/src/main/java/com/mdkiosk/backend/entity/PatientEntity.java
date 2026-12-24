@@ -1,6 +1,6 @@
 package com.mdkiosk.backend.entity;
 
-import com.mdkiosk.backend.dto.Patient;
+import com.mdkiosk.backend.dto.PatientDto.Patient;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -57,9 +57,6 @@ public class PatientEntity {
     @Transient
     private Boolean isNew;
 
-    @Transient
-    private String recentDept;
-
     public Patient toDto() {
         return Patient.builder()
                 .chartNo(this.chartNo)
@@ -71,7 +68,6 @@ public class PatientEntity {
                         .filter(value -> value != null && !value.isBlank())
                         .collect(java.util.stream.Collectors.joining(" ")))
                 .isNew(Boolean.TRUE.equals(this.isNew))
-                .recentDept(this.recentDept)
                 .build();
     }
 

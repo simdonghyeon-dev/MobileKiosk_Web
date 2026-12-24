@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>MobileKiosk.Api-9638ad48-7e6a-4f4e-bd5a-310d57c2baf4</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MobileKiosk.Shared\MobileKiosk.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

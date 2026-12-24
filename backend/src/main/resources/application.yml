@@ -5,18 +5,24 @@ spring:
   application:
     name: backend
   datasource:
-    url: ${DB_URL:jdbc:sqlserver://${DB_HOST:58.230.196.190}:${DB_PORT:8808};databaseName=${DB_NAME:IPlus};encrypt=true;trustServerCertificate=true;}
+    url: ${DB_URL:jdbc:sqlserver://${DB_HOST:localhost}:${DB_PORT:1433};databaseName=${DB_NAME:IPlus};encrypt=true;trustServerCertificate=true;}
     driver-class-name: com.microsoft.sqlserver.jdbc.SQLServerDriver
-    username: ${DB_USER:sa}
-    password: ${DB_PASS:#DEVMD8807!}
+    username: ${DB_USER:}
+    password: ${DB_PASS:}
   jpa:
     database-platform: org.hibernate.dialect.SQLServerDialect
     hibernate:
       ddl-auto: none
-    show-sql: true
+    show-sql: false
     properties:
       hibernate:
-        format_sql: true
+        format_sql: false
 
 app:
   receipt-user-id: ${KIOSK_RECEIPT_USER_ID:}
+  public-base-url: ${APP_PUBLIC_BASE_URL:}
+  qr:
+    # Development only: issues a valid mobile token without scanning the kiosk QR.
+    test-session-enabled: ${KIOSK_QR_TEST_SESSION_ENABLED:false}
+  payment:
+    mock-enabled: ${KIOSK_PAYMENT_MOCK_ENABLED:false}

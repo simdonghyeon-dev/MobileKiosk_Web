@@ -8,7 +8,7 @@ interface SignatureCanvasProps {
 export const SignatureCanvas: React.FC<SignatureCanvasProps> = ({ onSave, onClear }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
-  const [hasSigned, setHasSigned] = useState(false);
+  const hasSignedRef = useRef(false);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -16,10 +16,22 @@ export const SignatureCanvas: React.FC<SignatureCanvasProps> = ({ onSave, onClea
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    ctx.strokeStyle = '#1d4ed8';
+    ctx.strokeStyle = '#000000';
     ctx.lineWidth = 3;
     ctx.lineCap = 'round';
   }, []);
+
+  const getCanvasPoint = (e: React.MouseEvent | React.TouchEvent, canvas: HTMLCanvasElement) => {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
+    const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
+    const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  };
 
   const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
     setIsDrawing(true);
@@ -28,9 +40,7 @@ export const SignatureCanvas: React.FC<SignatureCanvasProps> = ({ onSave, onClea
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const x = 'touches' in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left;
-    const y = 'touches' in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top;
+    const { x, y } = getCanvasPoint(e, canvas);
 
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -43,20 +53,18 @@ export const SignatureCanvas: React.FC<SignatureCanvasProps> = ({ onSave, onClea
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const x = 'touches' in e ? e.touches[0].clientX - rect.left : e.clientX - rect.left;
-    const y = 'touches' in e ? e.touches[0].clientY - rect.top : e.clientY - rect.top;
+    const { x, y } = getCanvasPoint(e, canvas);
 
     ctx.lineTo(x, y);
     ctx.stroke();
-    setHasSigned(true);
+    hasSignedRef.current = true;
   };
 
   const stopDrawing = () => {
     if (!isDrawing) return;
     setIsDrawing(false);
     const canvas = canvasRef.current;
-    if (canvas && hasSigned) {
+    if (canvas && hasSignedRef.current) {
       onSave(canvas.toDataURL('image/png'));
     }
   };
@@ -67,7 +75,7 @@ export const SignatureCanvas: React.FC<SignatureCanvasProps> = ({ onSave, onClea
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    setHasSigned(false);
+    hasSignedRef.current = false;
     if (onClear) onClear();
   };
 
@@ -89,7 +97,7 @@ export const SignatureCanvas: React.FC<SignatureCanvasProps> = ({ onSave, onClea
         />
       </div>
       <div className="flex justify-between w-full max-w-sm text-xs text-gray-500 px-1">
-        <span>* 박스 안에 정갈하게 서명해주세요</span>
+        <span>* 박스 안에 서명해주세요</span>
         <button
           type="button"
           onClick={clearCanvas}

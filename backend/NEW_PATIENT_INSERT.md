@@ -5,8 +5,8 @@ POST /api/receipt/new-patient가 실제 프로시저 저장 서비스에 연결�
 
 ## 순서
 
-1. QR 세션, 필수 동의, PNG 서명, 주민번호/전화번호, 생년월일, 이름/주소 및 중복 검사.
-2. NewPatientPersistenceService.save의 Spring 트랜잭션 시작.
+1. ReceiptController에서 QR 세션 검사.
+2. KioskBizService.submitNewPatient의 Spring 트랜잭션 시작 후 필수 동의, PNG 서명, 주민번호/전화번호, 생년월일, 이름/주소 및 중복 검사.
 3. sp_Save_TMPPTNT(@HOSPCODE='A1')에서 차트번호 채번. 빈 값이면 실패.
 4. sp_Save_PTNTSIGN으로 서명 저장. DocType=2, SignMethod=S, SignSw=0, Agree=1, pSw=0.
 5. sp_Save_PMCPTNT로 환자 저장. 생성된 병원코드/차트번호의 행이 실제 존재하는지 확인.
